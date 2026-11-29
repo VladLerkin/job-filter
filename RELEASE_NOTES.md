@@ -1,5 +1,26 @@
 # Release Notes
 
+## v1.8.0
+**Release Date:** November 29, 2026
+
+### Features & Scraping Precision
+- **Native LinkedIn Guest API Filters (`job_filter/scraping/linkedin.py`):**
+  - Enabled native LinkedIn search filters by default: `f_WT=2` (Remote only), `f_E=4,5` (Mid-Senior & Director), and `f_JT=F,C` (Full-time & Contract), with automatic cleanup of redundant `Remote` tokens from `keywords`.
+- **Pre-LLM Geo Prefilter for Non-Target Countries (`job_filter/scoring/geo.py`, `job_filter/services/pipeline.py`):**
+  - Added `detect_non_target_card_location` and `is_explicit_us_location` to filter out LinkedIn cards explicitly pinned to US or non-target local markets (`India`, `Canada`, `Brazil`, `Mexico`, `Philippines`, `South Korea`, `Japan`, `Malaysia`, `Singapore`, `Australia`, `New Zealand`, `South Africa`, `Egypt`, `Israel`, etc.) **before** downloading full descriptions or invoking LLM (unless the title explicitly states `EMEA`/`Europe`/`Worldwide`/`Global`).
+- **Sharper Boolean Default Search Terms (`job_filter/config.py`, `static/index.html`):**
+  - Updated default `Search Terms` to include target stack (`Python`/`Java`/`Kotlin`/`LLM`) and Boolean `NOT` exclusions (`Intern`, `Junior`, `.NET`, `C#`, `PHP`, `m/w/d`) directly on LinkedIn's side.
+
+### UI & Usability
+- **English Level Preset in "Not a fit" Modal (`static/index.html`):**
+  - Added 1-click preset button *«🗣️ Уровень английского»* (`Требуется слишком высокий уровень английского (C1/C2/Native)`) to the rejection modal.
+
+### Maintenance & Dependencies
+- **Updated Python Dependencies (`requirements.txt`, `requirements-dev.txt`):**
+  - Upgraded `python-jobspy==1.5.0`, `fastapi==0.165.0`, `uvicorn==0.55.0`, `pydantic==2.14.4`, `markdownify==1.2.4`, `pypdf==7.2.0`, `httpx==0.29.0`.
+- **Tests (`tests/test_urls.py`):**
+  - Added unit tests for native LinkedIn query parameters and `detect_non_target_card_location` / `is_explicit_us_location` (95 tests passing).
+
 ## v1.7.1
 **Release Date:** November 20, 2026
 

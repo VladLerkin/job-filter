@@ -77,7 +77,7 @@ def test_scrape_linkedin_search_retries_on_429_and_dns(monkeypatch):
     </div>
     """
 
-    calls = {"count": 0}
+    calls = {"count": 0, "params": []}
 
     class DummyResp:
         def __init__(self, status_code: int, text: str = "", headers: dict | None = None):
@@ -87,6 +87,7 @@ def test_scrape_linkedin_search_retries_on_429_and_dns(monkeypatch):
 
     def fake_get(self, url, params=None, headers=None, timeout=15):
         calls["count"] += 1
+        calls["params"].append(dict(params or {}))
         if calls["count"] == 1:
             raise requests.ConnectionError("NameResolutionError: Failed to resolve www.linkedin.com")
         if calls["count"] == 2:
@@ -102,4 +103,36 @@ def test_scrape_linkedin_search_retries_on_429_and_dns(monkeypatch):
     assert bool(df.iloc[0]["is_remote"]) is True
     assert df.attrs.get("had_rate_limit") is True
     assert not df.attrs.get("errors")
+
+    sent = calls["params"][-1]
+    assert sent["f_WT"] == "2"
+    assert sent["f_E"] == "4,5"
+    assert sent["f_JT"] == "F,C"
+    assert "sortBy" not in sent
+    assert sent["keywords"] == "Agentic Engineer"
+
+
+def test_is_explicit_us_location():
+    from job_filter.scoring.geo import detect_non_target_card_location, is_explicit_us_location
+
+    assert is_explicit_us_location("New York, NY, USA") is True
+    assert is_explicit_us_location("Austin, TX") is True
+    assert is_explicit_us_location("United States") is True
+    assert is_explicit_us_location("Atlanta Metropolitan Area") is True
+    assert is_explicit_us_location("San Francisco, CA, USA", "Senior Engineer (Worldwide)") is False
+    assert is_explicit_us_location("New York, NY, USA", "Staff Engineer (EMEA)") is False
+    assert is_explicit_us_location("EMEA") is False
+    assert is_explicit_us_location("Worldwide") is False
+    assert is_explicit_us_location("London, United Kingdom") is False
+    assert is_explicit_us_location(None) is False
+
+    assert detect_non_target_card_location("New York, NY, USA") == "us_only_lock"
+    assert detect_non_target_card_location("Bengaluru, Karnataka, India") == "single_country_lock:India-only"
+    assert detect_non_target_card_location("Mont-Royal, Quebec, Canada") == "single_country_lock:Canada-only"
+    assert detect_non_target_card_location("Seoul, South Korea") == "single_country_lock:South Korea-only"
+    assert detect_non_target_card_location("Pasig, National Capital Region, Philippines") == "single_country_lock:Philippines-only"
+    assert detect_non_target_card_location("Singapore") == "single_country_lock:Singapore-only"
+    assert detect_non_target_card_location("Bengaluru, India", "Staff AI Engineer (Worldwide)") is None
+    assert detect_non_target_card_location("EMEA") is None
+    assert detect_non_target_card_location("London, United Kingdom") is None
 

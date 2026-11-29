@@ -30,7 +30,7 @@ def _load_env_file(path: Path) -> None:
 
 _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.8.0"
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", PROJECT_ROOT / "jobs.db"))
 STATIC_DIR = PROJECT_ROOT / "static"
 
@@ -75,7 +75,7 @@ EXCLUDED_SENIORITIES = frozenset({"internship", "entry level"})
 EXCLUDED_INDUSTRIES = frozenset({"staffing and recruiting"})
 
 DEFAULT_SEARCH_TERMS = (
-    '("Agentic" OR "AI Agent") Engineer Remote',
-    "Software Engineer Remote",
+    '("Agentic" OR "AI Agent") (Python OR Java OR Kotlin OR LLM) NOT (Intern OR Junior OR ".NET" OR "C#" OR "m/w/d")',
+    '("Java" OR "Kotlin" OR "Python") ("Senior" OR "Staff" OR "Lead") Engineer NOT (Intern OR Junior OR ".NET" OR "C#" OR PHP OR "m/w/d")',
 )
 

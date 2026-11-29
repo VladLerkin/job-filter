@@ -17,6 +17,7 @@ from job_filter import config
 from job_filter.db.connection import connect
 from job_filter.llm.job_enricher import enrich_job, load_candidate_context
 from job_filter.repositories import blacklist_repo, candidate_repo, jobs_repo
+from job_filter.scoring.geo import detect_non_target_card_location
 from job_filter.scoring.matrix import get_skill_matrix
 from job_filter.scoring.scorer import score_vacancy_by_skill
 from job_filter.scraping.linkedin import fetch_job_details
@@ -494,8 +495,42 @@ def fetch_and_filter_jobs(
                 )
 
             candidates = unseen_jobs[title_mask].copy()
+
+            # Быстрый префильтр явных нецелевых стран (US, India, Canada и др.) для LinkedIn до загрузки описания и LLM
+            rejected_geo_prefilter = 0
+            if not candidates.empty and not detect_non_target_card_location(location):
+                kept_geo_indices = []
+                for row_idx, row in candidates.iterrows():
+                    r_site = str(row.get("site") or ("linkedin" if str(row.get("id")).startswith("li-") else "other"))
+                    raw_loc = row.get("location")
+                    loc_str = str(raw_loc) if pd.notna(raw_loc) and raw_loc else None
+                    r_title = str(row.get("title", "") or "")
+                    geo_rej = detect_non_target_card_location(loc_str, r_title) if r_site == "linkedin" else None
+                    if geo_rej:
+                        rejected_geo_prefilter += 1
+                        raw_rem = row.get("is_remote")
+                        is_rem_val = bool(raw_rem) if pd.notna(raw_rem) else None
+                        _save_processed_job(
+                            conn,
+                            job_id=str(row.get("id")),
+                            site=r_site,
+                            location=loc_str,
+                            is_remote=is_rem_val,
+                            title=r_title,
+                            company=str(row.get("company", "")),
+                            url=str(row.get("job_url", "")),
+                            date_posted=str(row.get("date_posted", "")),
+                            matched=False,
+                            reject_reason=geo_rej,
+                        )
+                    else:
+                        kept_geo_indices.append(row_idx)
+                if rejected_geo_prefilter > 0:
+                    candidates = candidates.loc[kept_geo_indices].copy()
+
+            geo_part = f" | Отсеяно по гео-локации (до LLM): {rejected_geo_prefilter}" if rejected_geo_prefilter > 0 else ""
             emit(
-                f"🧹 Отсеяно по заголовку: {len(rejected_by_title)} | "
+                f"🧹 Отсеяно по заголовку: {len(rejected_by_title)}{geo_part} | "
                 f"Кандидатов для загрузки описания: {len(candidates)}"
             )
 

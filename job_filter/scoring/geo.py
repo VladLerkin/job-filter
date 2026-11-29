@@ -5,6 +5,82 @@ from typing import Any
 from job_filter.db.seed_data import DEFAULT_GEO_PREFERENCES
 from job_filter.models.enrichment import JobEnrichment
 
+_US_STATE_CODES_RE = (
+    r"AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|"
+    r"NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC"
+)
+_EXPLICIT_US_LOCATION_RE = re.compile(
+    rf"(?:,\s*(?:{_US_STATE_CODES_RE})\b(?:\s*,\s*(?:USA|US|United\s+States))?|"
+    r"\b(?:united\s+states|u\.s\.a\.?)\b|"
+    r"\b(?:new\s+york|san\s+francisco|los\s+angeles|austin|seattle|boston|chicago|"
+    r"atlanta|denver|miami|dallas|houston|washington\s+dc|philadelphia|phoenix|"
+    r"san\s+diego|minneapolis|detroit|raleigh|charlotte|salt\s+lake\s+city|portland)"
+    r"\s+metropolitan\s+area\b)",
+    re.IGNORECASE,
+)
+_GLOBAL_OR_EMEA_TITLE_RE = re.compile(
+    r"\b(?:emea|europe|eu|worldwide|global|remote\s+anywhere|anywhere\s+in\s+the\s+world)\b",
+    re.IGNORECASE,
+)
+
+
+def is_explicit_us_location(location: str | None, title: str | None = None) -> bool:
+    """Возвращает True, если локация карточки явно указывает на США (штат/город/United States),
+    а заголовок не содержит явных признаков EMEA/Europe/Worldwide/Global.
+    Используется для быстрого отсева US-only карточек LinkedIn до загрузки описания и LLM.
+    """
+    if not location or not location.strip():
+        return False
+    if title and _GLOBAL_OR_EMEA_TITLE_RE.search(title):
+        return False
+    loc = location.strip()
+    if loc.lower() in ("us", "usa", "united states"):
+        return True
+    return bool(_EXPLICIT_US_LOCATION_RE.search(loc))
+
+
+_NON_TARGET_CARD_COUNTRIES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("India", re.compile(r"\b(?:india|bengaluru|bangalore|hyderabad|pune|mumbai|chennai|noida|gurgaon|gurugram|kolkata|new\s+delhi)\b", re.IGNORECASE)),
+    ("Canada", re.compile(r"\b(?:canada|toronto|vancouver|montreal|mont-royal|ottawa|calgary|quebec|ontario|british\s+columbia|alberta)\b", re.IGNORECASE)),
+    ("Brazil", re.compile(r"\b(?:brazil|brasil|s[aã]o\s+paulo|rio\s+de\s+janeiro|belo\s+horizonte|curitiba|porto\s+alegre)\b", re.IGNORECASE)),
+    ("Mexico", re.compile(r"\b(?:mexico|m[eé]xico|cdmx|guadalajara|monterrey)\b", re.IGNORECASE)),
+    ("Philippines", re.compile(r"\b(?:philippines|manila|makati|pasig|cebu|taguig|quezon)\b", re.IGNORECASE)),
+    ("South Korea", re.compile(r"\b(?:south\s+korea|seoul|busan|incheon)\b", re.IGNORECASE)),
+    ("Japan", re.compile(r"\b(?:japan|tokyo|osaka|yokohama|fukuoka)\b", re.IGNORECASE)),
+    ("Malaysia", re.compile(r"\b(?:malaysia|kuala\s+lumpur|cyberjaya|selangor|penang)\b", re.IGNORECASE)),
+    ("Singapore", re.compile(r"\bsingapore\b", re.IGNORECASE)),
+    ("Australia", re.compile(r"\b(?:australia|sydney|melbourne|brisbane|perth|adelaide)\b", re.IGNORECASE)),
+    ("New Zealand", re.compile(r"\b(?:new\s+zealand|auckland|wellington)\b", re.IGNORECASE)),
+    ("South Africa", re.compile(r"\b(?:south\s+africa|johannesburg|cape\s+town|pretoria|durban)\b", re.IGNORECASE)),
+    ("Egypt", re.compile(r"\b(?:egypt|cairo|alexandria|giza)\b", re.IGNORECASE)),
+    ("Israel", re.compile(r"\b(?:israel|tel\s+aviv|jerusalem|haifa|herzliya|holon)\b", re.IGNORECASE)),
+    ("Argentina", re.compile(r"\b(?:argentina|buenos\s+aires|c[oó]rdoba)\b", re.IGNORECASE)),
+    ("Colombia", re.compile(r"\b(?:colombia|bogot[aá]|medell[ií]n|cali)\b", re.IGNORECASE)),
+    ("Chile", re.compile(r"\b(?:chile|santiago)\b", re.IGNORECASE)),
+    ("Peru", re.compile(r"\b(?:peru|per[uú]|lima)\b", re.IGNORECASE)),
+    ("Vietnam", re.compile(r"\b(?:vietnam|ho\s+chi\s+minh|hanoi)\b", re.IGNORECASE)),
+    ("Indonesia", re.compile(r"\b(?:indonesia|jakarta|bandung|bali)\b", re.IGNORECASE)),
+    ("Pakistan", re.compile(r"\b(?:pakistan|karachi|lahore|islamabad)\b", re.IGNORECASE)),
+    ("Nigeria", re.compile(r"\b(?:nigeria|lagos|abuja)\b", re.IGNORECASE)),
+)
+
+
+def detect_non_target_card_location(location: str | None, title: str | None = None) -> str | None:
+    """Возвращает reject_reason (`us_only_lock` или `single_country_lock:<Country>-only`),
+    если локация карточки LinkedIn явно указывает на нецелевую страну (США, Индия, Канада и т.д.),
+    а заголовок не содержит явных признаков EMEA/Europe/Worldwide/Global.
+    """
+    if not location or not location.strip():
+        return None
+    if title and _GLOBAL_OR_EMEA_TITLE_RE.search(title):
+        return None
+    if is_explicit_us_location(location, title):
+        return "us_only_lock"
+    for country_name, pattern in _NON_TARGET_CARD_COUNTRIES:
+        if pattern.search(location):
+            return f"single_country_lock:{country_name}-only"
+    return None
+
 # Словарь сопоставления названий иностранных государств и их вариантов написания
 FOREIGN_COUNTRY_MAP: dict[str, str] = {
     # UK & Ireland

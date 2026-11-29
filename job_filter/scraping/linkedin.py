@@ -62,9 +62,14 @@ def scrape_linkedin_search(
     processed_ids: set[str] | None = None,
     page_delay_range: tuple[float, float] = (2.0, 3.5),
     max_retries_per_page: int = 3,
+    remote_only: bool = True,
+    experience_levels: str | None = "4,5",
+    job_types: str | None = "F,C",
+    sort_by: str | None = None,
 ) -> pd.DataFrame:
     """
     Устойчивый скрапер гостевого поиска LinkedIn (/jobs-guest/jobs/api/seeMoreJobPostings/search):
+    - Нативные фильтры LinkedIn: f_WT=2 (Remote), f_E=4,5 (Mid-Senior/Director), f_JT=F,C (Full-time/Contract).
     - Быстрый оптимистичный старт (короткие паузы 2–3.5с между страницами), реактивный backoff только при 429/5xx.
     - Консистентный браузерный профиль (User-Agent + Sec-CH-UA + XHR заголовки) внутри одной сессии;
       полный сброс сессии и смена профиля при 429.
@@ -72,11 +77,26 @@ def scrape_linkedin_search(
     """
     session = requests.Session()
     browser_profile = random.choice(_BROWSER_PROFILES)
+    effective_keywords = term
+    if remote_only and term:
+        cleaned = re.sub(r"\bremote\b", "", term, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s{2,}", " ", cleaned).strip(" ,|-")
+        if cleaned:
+            effective_keywords = cleaned
+
     params: dict[str, str | int] = {
-        "keywords": term,
+        "keywords": effective_keywords,
         "location": location,
         "distance": 50,
     }
+    if remote_only:
+        params["f_WT"] = "2"
+    if experience_levels:
+        params["f_E"] = experience_levels
+    if job_types:
+        params["f_JT"] = job_types
+    if sort_by:
+        params["sortBy"] = sort_by
     if easy_apply:
         params["f_AL"] = "true"
     if linkedin_company_ids:
