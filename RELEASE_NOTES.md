@@ -1,5 +1,14 @@
 # Release Notes
 
+## v1.8.1
+**Release Date:** December 1, 2026
+
+### Bug Fixes & Maintenance
+- **Default LLM Model Migration (`job_filter/config.py`, `.env.example`):**
+  - Switched `DEFAULT_MODEL` (`JOB_FILTER_MODEL`) from retired `gemini-3.8-flash-low` to `gemini-4-hydrogen-low` following the retirement of Gemini 3.8 Flash in Antigravity (`agy` CLI).
+- **Documentation (`README.md`, `docs/design.md`):**
+  - Updated `agy` CLI model examples and configuration defaults to reflect current Gemini 4 models (`gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`).
+
 ## v1.8.0
 **Release Date:** November 29, 2026
 

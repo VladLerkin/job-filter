@@ -30,13 +30,13 @@ def _load_env_file(path: Path) -> None:
 
 _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.8.1"
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", PROJECT_ROOT / "jobs.db"))
 STATIC_DIR = PROJECT_ROOT / "static"
 
 # --- LLM (agy CLI) ---
 AGY_BIN = os.getenv("AGY_BIN") or shutil.which("agy") or str(Path.home() / ".local" / "bin" / "agy")
-DEFAULT_MODEL = os.getenv("JOB_FILTER_MODEL", "gemini-3.8-flash-low")
+DEFAULT_MODEL = os.getenv("JOB_FILTER_MODEL", "gemini-4-hydrogen-low")
 JOB_ENRICH_TIMEOUT_SEC = 90
 CV_ANALYZE_TIMEOUT_SEC = 120
 LLM_ENRICH_WORKERS = max(1, int(os.getenv("JOB_FILTER_LLM_WORKERS", "2")))

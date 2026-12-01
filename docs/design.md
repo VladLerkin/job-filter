@@ -404,7 +404,7 @@ The frontend (`static/index.html`, `static/js/app.js`, `static/css/styles.css`) 
 | Parameter / Env Var | Default Value | Description |
 |---|---|---|
 | `JOB_FILTER_DB` | `jobs.db` | Path to the SQLite database file |
-| `JOB_FILTER_MODEL` | `gemini-3.8-flash` | Default LLM model used by `agy` CLI |
+| `JOB_FILTER_MODEL` | `gemini-4-hydrogen-low` | Default LLM model used by `agy` CLI |
 | `LLM_ENRICH_WORKERS` | `2` | Parallel worker threads for `enrich_job` in `pipeline.py` |
 | `TOP_SCORE_THRESHOLD` | `70` | Minimum score for **TOP Match (`🟢 TOP`)** |
 | `GOOD_SCORE_THRESHOLD` | `60` | Minimum score for **Good Match (`🟡 GOOD`)** |

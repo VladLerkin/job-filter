@@ -9,7 +9,7 @@
 ## ⚡ Core Features
 
 - 🌐 **Multi-Board Scraping**: Aggregates job vacancies and contracts from verified platforms: LinkedIn, Upwork (Apify Actor API), and Hirify Agent API across targeted locations (`Remote`, `EMEA`, `Worldwide`).
-- 🤖 **LLM Vacancy Enrichment**: Analyzes job descriptions via `agy` CLI (e.g. `gemini-3.8-flash-low`, `gemini-4-argon`, `claude-sonnet-5-5`) to extract:
+- 🤖 **LLM Vacancy Enrichment**: Analyzes job descriptions via `agy` CLI (e.g. `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`) to extract:
   - **Geographic Eligibility**: Classifies positions as `GLOBAL`, `RESTRICTED_US`, or `RESTRICTED_EU`.
   - **Technology Stack**: Extracts required languages, frameworks, and architecture patterns.
   - **Agentic AI Classification**: Detects whether a job involves autonomous AI agents, LangGraph, LLM orchestration, RAG, or MCP.
@@ -29,7 +29,7 @@
 ## 📋 Prerequisites
 
 - **Python**: `3.11` or newer.
-- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-3.8-flash`, `gemini-4-argon`, `claude-sonnet-5-5`, etc.). Run `agy models` to view available models.
+- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
 - **SQLite3**: Built into Python standard library.
 
 ---
