@@ -1,5 +1,21 @@
 # Release Notes
 
+## v1.9.1
+**Release Date:** December 3, 2026
+
+### Features & Analytics
+- **Grouped Company Rejection Reasons Analysis (`job_filter/services/jobs_service.py`):**
+  - Added deterministic categorization (`categorize_company_reject_reason`) grouping free-form `company_reject_reason` notes into root causes (`skills_mismatch`, `competition`, `location_geo`, `role_closed`, `salary_terms`, `ghosted_after_stage`, `language`, `self_withdrew`, `generic_template`, `other`) with per-category examples and a specific-vs-generic summary.
+  - Added `categorize_user_reject_reason` to group manual `Not a fit` user rejections (`location`, `stack`, `seniority`, `language`, `compensation_terms`, `domain_company`, `unavailable`, `no_reason`).
+
+### UI & Usability
+- **Analytics Rejection Breakdown Panel (`static/index.html`, `static/js/app.js`):**
+  - Added **❌ Company Rejection Reasons Analysis** block with `All` / `Specific only` mode toggle, specific-vs-generic badges, and expandable category cards displaying matching companies and original rejection notes.
+  - Added `Auto` / `My Not-a-fit` switcher to the **🛡️ Filter & Dismiss Reasons** panel (with full `EN / RU` localization).
+
+### Testing
+- Added `test_analytics_rejection_reasons_grouping` in `tests/test_api_endpoints.py` (99 tests passing).
+
 ## v1.9.0
 **Release Date:** December 3, 2026
 

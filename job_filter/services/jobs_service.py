@@ -519,6 +519,103 @@ def _pct(part: int, total: int) -> float:
     return round((part / total) * 100.0, 1)
 
 
+def categorize_company_reject_reason(reason: str | None) -> str:
+    """Группирует произвольный текст причины отказа компании в смысловую категорию."""
+    raw = (reason or "").strip()
+    if not raw:
+        return "generic_template"
+    s = raw.lower()
+
+    # Явные конкретные причины проверяем первыми (приоритет выше шаблонных слов)
+    if any(k in s for k in (
+        "отказался сам", "отказался от дальнейш", "сам отказался", "withdrew", "declined by me",
+    )):
+        return "self_withdrew"
+
+    if any(k in s for k in (
+        "вакансия закрыта", "вакансия уже закрыта", "вакансия уже была закрыта",
+        "позиция была закрыта", "позиция закрыта", "найм по позиции прекращ",
+        "приостановлен", "заморожен", "position closed", "role closed", "on hold",
+        "cancelled", "canceled", "filled",
+    )):
+        return "role_closed"
+
+    if any(k in s for k in (
+        "английск", "fluent", "english", "немецк", "german", "french", "spanish", "язык", "language",
+    )):
+        return "language"
+
+    if any(k in s for k in (
+        "географ", "релокац", "территории", "локац", "украин", "грузи", "армени",
+        "белград", "болгари", "кипр", "us only", "uk only", "eu only", "work authorization",
+        "visa", "sponsorship", "relocation", "timezone", "on-site", "onsite",
+    )):
+        return "location_geo"
+
+    if any(k in s for k in (
+        "так и не ответил", "не перезвонил", "пропали", "ghost", "два раза напоминал",
+    )):
+        return "ghosted_after_stage"
+
+    if any(k in s for k in (
+        "зарплат", "компенсац", "бюджет", "вилка", "salary", "budget", "compensation", "rate",
+    )):
+        return "salary_terms"
+
+    if any(k in s for k in (
+        "стек", "навык", "опыт", "clickhouse", "mongodb", "spring", "java", "python",
+        "дата-инженер", "квалификац", "техническ", "специфич", "профиль",
+        "skills", "experience", "stack", "qualifications", "background", "technical",
+    )):
+        return "skills_mismatch"
+
+    if any(k in s for k in (
+        "конкуренц", "большой поток", "большой объем", "большое кол-во", "много кандидатов",
+        "сильный пул", "пула заявок", "выбраны другие", "выбран другой", "выбор другого",
+        "выбор кандидатов", "продвинуты другие", "отобрал других", "других кандидатов",
+        "другие кандидаты", "more closely", "other candidates", "high volume", "competitive",
+    )):
+        return "competition"
+
+    # Списки из 5+ компаний через запятую (массовый импорт шаблонных отказов)
+    if raw.count(",") >= 5:
+        return "generic_template"
+
+    if any(k in s for k in (
+        "стандартный шаблон", "без указания причины", "не указана", "автоматический отказ",
+        "refused", "archived", "не было с hr", "не было интервью", "к расмотру не берут",
+        "к рассмотрению не берут", "standard template", "generic", "no reason", "стандартный отказ",
+    )):
+        return "generic_template"
+
+    return "other"
+
+
+def categorize_user_reject_reason(reason: str | None) -> str:
+    """Группирует пользовательские причины отклонения вакансий (Not a fit)."""
+    raw = (reason or "").strip()
+    if not raw:
+        return "no_reason"
+    s = raw.lower()
+    if any(k in s for k in ("локац", "гражданств", "стран", "сша", "командировк", "гео", "location", "visa")):
+        return "location"
+    if any(k in s for k in ("грейд", "менеджмент", "senior", "junior", "staff", "lead", "level")):
+        return "seniority"
+    if any(k in s for k in ("стек", "опыт", "навык", "stack", "skills")):
+        return "stack"
+    if any(k in s for k in ("английск", "язык", "english", "language")):
+        return "language"
+    if any(k in s for k in ("компенсац", "зарплат", "условия", "гибрид", "офис", "salary", "hybrid")):
+        return "compensation_terms"
+    if any(k in s for k in ("сфера", "компан", "отрасл", "industry", "domain")):
+        return "domain_company"
+    if any(k in s for k in ("не доступна", "закрыта", "expired", "closed")):
+        return "unavailable"
+    if "no details" in s or "без указания" in s:
+        return "no_reason"
+    return "other"
+
+
 def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
     """Агрегирует статистику, воронку откликов, динамику по дням и разбивку по источникам."""
     rows = jobs_repo.list_all(conn, include_description=False)
@@ -612,6 +709,9 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         return by_source_map[site_name]
 
     auto_reject_counter: Counter[str] = Counter()
+    user_reject_counter: Counter[str] = Counter()
+    company_reject_counter: Counter[str] = Counter()
+    company_reject_examples: dict[str, list[dict[str, str]]] = {}
 
     for r in rows:
         u_status = r.get("user_status") or "new"
@@ -663,6 +763,8 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
                     summary["fair_match"] += 1
             elif is_user_rejected:
                 summary["rejected_user"] += 1
+                u_cat = categorize_user_reject_reason(r.get("user_reject_reason"))
+                user_reject_counter[u_cat] += 1
             elif score is not None:
                 if matched_flag == 1 and score >= top_thr:
                     summary["top_match"] += 1
@@ -720,6 +822,22 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
                 summary["applied_rejected"] += 1
                 summary["applied_with_response"] += 1
                 src["rejected_by_company"] += 1
+                c_reason = (r.get("company_reject_reason") or "").strip()
+                c_cat = categorize_company_reject_reason(c_reason)
+                company_reject_counter[c_cat] += 1
+                ex_list = company_reject_examples.setdefault(c_cat, [])
+                if len(ex_list) < 12:
+                    # Для массовых списков компаний не дублируем длинную строку всех компаний
+                    short_reason = c_reason
+                    if c_cat == "generic_template" and c_reason.count(",") >= 5:
+                        short_reason = ""
+                    elif len(short_reason) > 180:
+                        short_reason = short_reason[:177] + "..."
+                    ex_list.append({
+                        "company": (r.get("company") or "Unknown").strip(),
+                        "title": (r.get("title") or "").strip(),
+                        "reason": short_reason,
+                    })
                 if outcome_date and (cutoff_date is None or outcome_date >= cutoff_date):
                     ensure_day(outcome_date)["rejected_by_company"] += 1
             else:
@@ -791,6 +909,31 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         for cat, cnt in auto_reject_counter.most_common(8)
     ]
 
+    user_reject_reasons = [
+        {"category": cat, "count": cnt, "pct": _pct(cnt, summary["rejected_user"])}
+        for cat, cnt in user_reject_counter.most_common(8)
+    ]
+
+    company_reject_reasons = [
+        {
+            "category": cat,
+            "count": cnt,
+            "pct": _pct(cnt, summary["applied_rejected"]),
+            "examples": company_reject_examples.get(cat, []),
+        }
+        for cat, cnt in company_reject_counter.most_common()
+    ]
+
+    generic_cnt = company_reject_counter.get("generic_template", 0)
+    specific_cnt = max(0, summary["applied_rejected"] - generic_cnt)
+    company_reject_summary = {
+        "total": summary["applied_rejected"],
+        "specific_count": specific_cnt,
+        "specific_pct": _pct(specific_cnt, summary["applied_rejected"]),
+        "generic_count": generic_cnt,
+        "generic_pct": _pct(generic_cnt, summary["applied_rejected"]),
+    }
+
     return {
         "days": days,
         "cutoff_date": cutoff_date,
@@ -801,5 +944,8 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         "timeline": timeline,
         "by_source": by_source,
         "auto_reject_reasons": auto_reject_reasons,
+        "user_reject_reasons": user_reject_reasons,
+        "company_reject_reasons": company_reject_reasons,
+        "company_reject_summary": company_reject_summary,
     }
 

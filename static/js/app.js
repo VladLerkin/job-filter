@@ -45,7 +45,13 @@
         timeline_mode_applied: "Applications & Replies",
         timeline_mode_processed: "Processed & Matched",
         analytics_sources_title: "🌐 Performance by Source",
-        analytics_rejects_title: "🛡️ Auto-Filter Rejection Reasons",
+        analytics_rejects_title: "🛡️ Filter & Dismiss Reasons",
+        analytics_company_rejects_title: "❌ Company Rejection Reasons Analysis",
+        analytics_company_rejects_desc: "Grouped automatically by root cause. Click any category to inspect matching companies & notes.",
+        company_reject_mode_all: "All",
+        company_reject_mode_specific: "Specific only",
+        reject_mode_auto: "Auto",
+        reject_mode_user: "My Not-a-fit",
         btn_rescore_all: "🔄 Rescore Jobs",
         total_in_db: "Total in DB:",
         blacklist_title: "💩 Job Boards & ATS Blacklist",
@@ -267,7 +273,13 @@
         timeline_mode_applied: "Отклики и ответы",
         timeline_mode_processed: "Обработанные вакансии",
         analytics_sources_title: "🌐 Статистика по источникам",
-        analytics_rejects_title: "🛡️ Причины авто-отсева",
+        analytics_rejects_title: "🛡️ Причины отсева и отклонений",
+        analytics_company_rejects_title: "❌ Анализ причин отказов компаний",
+        analytics_company_rejects_desc: "Автоматическая группировка по смыслу. Нажмите на категорию, чтобы посмотреть компании и заметки.",
+        company_reject_mode_all: "Все отказы",
+        company_reject_mode_specific: "Только конкретные",
+        reject_mode_auto: "Авто-фильтр",
+        reject_mode_user: "Мои отклонения",
         btn_rescore_all: "🔄 Пересчитать скоринг",
         total_in_db: "Всего в БД:",
         blacklist_title: "💩 Чёрный список джоб-бордов и ATS",
@@ -4263,7 +4275,53 @@
     // =========================================================================
     let analyticsDays = 0; // 0 = all time, 7, 30, 90
     let analyticsTimelineMode = 'applied'; // 'applied' | 'processed'
+    let analyticsCompanyRejectMode = 'all'; // 'all' | 'specific'
+    let analyticsFilterRejectMode = 'auto'; // 'auto' | 'user'
+    let expandedCompanyRejectCat = null;
     let cachedAnalyticsData = null;
+
+    function setCompanyRejectMode(mode) {
+      analyticsCompanyRejectMode = mode === 'specific' ? 'specific' : 'all';
+      const btnAll = document.getElementById('btnCompanyRejectAll');
+      const btnSpec = document.getElementById('btnCompanyRejectSpecific');
+      if (btnAll && btnSpec) {
+        if (analyticsCompanyRejectMode === 'all') {
+          btnAll.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition';
+          btnSpec.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+        } else {
+          btnSpec.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition';
+          btnAll.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+        }
+      }
+      if (cachedAnalyticsData) {
+        renderAnalyticsCompanyRejects(cachedAnalyticsData);
+      }
+    }
+
+    function toggleCompanyRejectCat(cat) {
+      expandedCompanyRejectCat = (expandedCompanyRejectCat === cat) ? null : cat;
+      if (cachedAnalyticsData) {
+        renderAnalyticsCompanyRejects(cachedAnalyticsData);
+      }
+    }
+
+    function setFilterRejectMode(mode) {
+      analyticsFilterRejectMode = mode === 'user' ? 'user' : 'auto';
+      const btnAuto = document.getElementById('btnFilterRejectAuto');
+      const btnUser = document.getElementById('btnFilterRejectUser');
+      if (btnAuto && btnUser) {
+        if (analyticsFilterRejectMode === 'auto') {
+          btnAuto.className = 'px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold transition';
+          btnUser.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition';
+        } else {
+          btnUser.className = 'px-2 py-0.5 rounded bg-indigo-600 text-white font-semibold transition';
+          btnAuto.className = 'px-2 py-0.5 rounded text-slate-400 hover:text-white transition';
+        }
+      }
+      if (cachedAnalyticsData) {
+        renderAnalyticsRejectReasons(cachedAnalyticsData);
+      }
+    }
 
     function setAnalyticsPeriod(days) {
       analyticsDays = Number(days) || 0;
@@ -4325,6 +4383,7 @@
       renderAnalyticsFunnel(data);
       renderAnalyticsDonut(data);
       renderAnalyticsTimeline(data);
+      renderAnalyticsCompanyRejects(data);
       renderAnalyticsSources(data);
       renderAnalyticsRejectReasons(data);
     }
@@ -4724,30 +4783,141 @@
       `;
     }
 
+    function renderAnalyticsCompanyRejects(data) {
+      const wrap = document.getElementById('analyticsCompanyRejectsWrap');
+      const badgesEl = document.getElementById('analyticsCompanyRejectBadges');
+      if (!wrap) return;
+      const ru = currentLang === 'ru';
+      const allGroups = data.company_reject_reasons || [];
+      const cSum = data.company_reject_summary || {};
+
+      if (badgesEl) {
+        if ((cSum.total || 0) > 0) {
+          badgesEl.innerHTML = `
+            <span class="px-2 py-0.5 rounded-md bg-rose-950/70 text-rose-200 border border-rose-800/60 font-mono">
+              ${ru ? 'Конкретных:' : 'Specific:'} <strong>${cSum.specific_count || 0}</strong> (${cSum.specific_pct || 0}%)
+            </span>
+            <span class="px-2 py-0.5 rounded-md bg-slate-800/90 text-slate-300 border border-slate-700 font-mono">
+              ${ru ? 'Шаблонных:' : 'Generic:'} <strong>${cSum.generic_count || 0}</strong> (${cSum.generic_pct || 0}%)
+            </span>
+          `;
+        } else {
+          badgesEl.innerHTML = '';
+        }
+      }
+
+      const groups = analyticsCompanyRejectMode === 'specific'
+        ? allGroups.filter(g => g.category !== 'generic_template')
+        : allGroups;
+
+      if (groups.length === 0) {
+        wrap.innerHTML = `<div class="col-span-full text-xs text-slate-500 py-6 text-center">${ru ? 'Нет отказов компаний за выбранный период' : 'No company rejections for this period'}</div>`;
+        return;
+      }
+
+      const meta = {
+        generic_template: { label: ru ? '📄 Шаблонный отказ / Без причины' : '📄 Generic Template / No Reason', bar: 'bg-slate-500' },
+        skills_mismatch: { label: ru ? '🛠️ Стек / Опыт / Профиль' : '🛠️ Skills / Stack / Experience', bar: 'bg-rose-500' },
+        competition: { label: ru ? '⚔️ Высокая конкуренция / Другие' : '⚔️ High Competition / Others Chosen', bar: 'bg-orange-500' },
+        location_geo: { label: ru ? '🌍 Локация / Гео / Релокация' : '🌍 Location / Geo / Relocation', bar: 'bg-amber-500' },
+        role_closed: { label: ru ? '🔒 Вакансия закрыта / Заморозка' : '🔒 Role Closed / Hiring Frozen', bar: 'bg-sky-500' },
+        salary_terms: { label: ru ? '💰 Зарплата / Условия' : '💰 Salary / Terms', bar: 'bg-emerald-500' },
+        ghosted_after_stage: { label: ru ? '👻 Пропали после этапа' : '👻 Ghosted After Stage', bar: 'bg-purple-500' },
+        language: { label: ru ? '🗣️ Язык / Английский' : '🗣️ Language / English', bar: 'bg-cyan-500' },
+        self_withdrew: { label: ru ? '🙋 Отказался сам' : '🙋 Candidate Withdrew', bar: 'bg-indigo-500' },
+        other: { label: ru ? '💬 Прочие / Заметки' : '💬 Other / Notes', bar: 'bg-slate-400' },
+      };
+
+      const denom = analyticsCompanyRejectMode === 'specific'
+        ? Math.max(1, groups.reduce((acc, g) => acc + (g.count || 0), 0))
+        : Math.max(1, cSum.total || 1);
+      const maxCnt = Math.max(1, ...groups.map(g => g.count || 0));
+
+      wrap.innerHTML = groups.map(g => {
+        const info = meta[g.category] || { label: g.category, bar: 'bg-rose-500' };
+        const pct = ((g.count / denom) * 100).toFixed(1);
+        const barW = Math.max(3, (g.count / maxCnt) * 100);
+        const isOpen = expandedCompanyRejectCat === g.category;
+        const examples = g.examples || [];
+
+        const examplesHtml = isOpen && examples.length > 0
+          ? `<div class="mt-2.5 pt-2 border-t border-slate-800/90 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+              ${examples.map(ex => `
+                <div class="text-[11px] bg-slate-950/80 border border-slate-800/70 rounded-lg px-2.5 py-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-semibold text-slate-200 truncate">${escapeHtml(ex.company)}</span>
+                    <span class="text-slate-500 truncate max-w-[55%]">${escapeHtml(ex.title || '')}</span>
+                  </div>
+                  ${ex.reason ? `<div class="text-slate-400 mt-0.5 leading-snug">${escapeHtml(ex.reason)}</div>` : ''}
+                </div>
+              `).join('')}
+              ${g.count > examples.length ? `<div class="text-[10px] text-slate-500 text-right">${ru ? `Показано ${examples.length} из ${g.count}` : `Showing ${examples.length} of ${g.count}`}</div>` : ''}
+            </div>`
+          : '';
+
+        return `
+          <div class="p-3 rounded-xl bg-slate-950/60 border ${isOpen ? 'border-rose-600/70' : 'border-slate-800/80 hover:border-slate-700'} transition">
+            <button type="button" onclick="toggleCompanyRejectCat('${g.category}')" class="w-full text-left space-y-1.5 cursor-pointer">
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="text-slate-200 font-medium truncate">${info.label}</span>
+                <span class="font-mono text-slate-300 shrink-0 flex items-center gap-1.5">
+                  <strong class="text-white">${g.count}</strong>
+                  <span class="text-slate-400 text-[11px]">(${pct}%)</span>
+                  <span class="text-[10px] text-slate-500">${isOpen ? '▲' : '▼'}</span>
+                </span>
+              </div>
+              <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden border border-slate-800/80">
+                <div class="h-full rounded-full ${info.bar}" style="width:${barW.toFixed(1)}%"></div>
+              </div>
+            </button>
+            ${examplesHtml}
+          </div>
+        `;
+      }).join('');
+    }
+
     function renderAnalyticsRejectReasons(data) {
       const el = document.getElementById('analyticsRejectReasonsWrap');
       if (!el) return;
       const ru = currentLang === 'ru';
-      const reasons = data.auto_reject_reasons || [];
+      const isUser = analyticsFilterRejectMode === 'user';
+      const reasons = isUser ? (data.user_reject_reasons || []) : (data.auto_reject_reasons || []);
       if (reasons.length === 0) {
-        el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${ru ? 'Нет авто-отсевов за этот период' : 'No auto-rejections in this period'}</div>`;
+        el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${
+          isUser
+            ? (ru ? 'Нет пользовательских отклонений за этот период' : 'No manual Not-a-fit rejections in this period')
+            : (ru ? 'Нет авто-отсевов за этот период' : 'No auto-rejections in this period')
+        }</div>`;
         return;
       }
 
-      const catLabels = {
-        location: ru ? '🌍 Локация / Geo-lock' : '🌍 Location / Geo-lock',
-        low_score: ru ? '📉 Низкий скор ИИ' : '📉 Low AI Score',
-        missing_keywords: ru ? '🔑 Нет ключевых слов' : '🔑 Missing Keywords',
-        excluded_title: ru ? '🏷️ Неподходящая роль' : '🏷️ Excluded Title',
-        seniority: ru ? '🎖️ Неподходящий грейд' : '🎖️ Seniority Mismatch',
-        language: ru ? '🗣️ Требуется язык' : '🗣️ Language Requirement',
-        industry: ru ? '🏭 Исключённая отрасль' : '🏭 Excluded Industry',
-        bad_board: ru ? '⛔ Чёрный список ATS' : '⛔ Blacklisted ATS',
-        contract: ru ? '📄 Формат контракта' : '📄 Contract Format',
-        other: ru ? '⚙️ Прочие фильтры' : '⚙️ Other Filters',
-        unmatched: ru ? '❓ Не соответствует' : '❓ Unmatched',
-      };
+      const catLabels = isUser
+        ? {
+            location: ru ? '🌍 Локация / Гражданство / Командировки' : '🌍 Location / Visa / Travel',
+            stack: ru ? '🛠️ Не подходит стек / опыт' : '🛠️ Stack / Experience Mismatch',
+            seniority: ru ? '🎖️ Не подходит грейд / менеджмент' : '🎖️ Seniority / Management Mismatch',
+            language: ru ? '🗣️ Уровень языка / Английский' : '🗣️ Language / English Level',
+            compensation_terms: ru ? '💰 Компенсация / Условия / Гибрид' : '💰 Compensation / Terms / Hybrid',
+            domain_company: ru ? '🏭 Неинтересная сфера / компания' : '🏭 Uninteresting Domain / Company',
+            unavailable: ru ? '🔒 Вакансия больше недоступна' : '🔒 No Longer Available',
+            no_reason: ru ? '📄 Без указания причины' : '📄 No Details Given',
+            other: ru ? '💬 Прочее' : '💬 Other',
+          }
+        : {
+            location: ru ? '🌍 Локация / Geo-lock' : '🌍 Location / Geo-lock',
+            low_score: ru ? '📉 Низкий скор ИИ' : '📉 Low AI Score',
+            missing_keywords: ru ? '🔑 Нет ключевых слов' : '🔑 Missing Keywords',
+            excluded_title: ru ? '🏷️ Неподходящая роль' : '🏷️ Excluded Title',
+            seniority: ru ? '🎖️ Неподходящий грейд' : '🎖️ Seniority Mismatch',
+            language: ru ? '🗣️ Требуется язык' : '🗣️ Language Requirement',
+            industry: ru ? '🏭 Исключённая отрасль' : '🏭 Excluded Industry',
+            bad_board: ru ? '⛔ Чёрный список ATS' : '⛔ Blacklisted ATS',
+            contract: ru ? '📄 Формат контракта' : '📄 Contract Format',
+            other: ru ? '⚙️ Прочие фильтры' : '⚙️ Other Filters',
+            unmatched: ru ? '❓ Не соответствует' : '❓ Unmatched',
+          };
 
+      const barClass = isUser ? 'bg-amber-500/80' : 'bg-rose-500/80';
       const maxCnt = Math.max(1, ...reasons.map(r => r.count));
       el.innerHTML = reasons.map(item => {
         const w = Math.max(3, (item.count / maxCnt) * 100);
@@ -4761,7 +4931,7 @@
               </span>
             </div>
             <div class="w-full h-2 rounded-full bg-slate-950 overflow-hidden border border-slate-800/80">
-              <div class="h-full rounded-full bg-rose-500/80" style="width:${w.toFixed(1)}%"></div>
+              <div class="h-full rounded-full ${barClass}" style="width:${w.toFixed(1)}%"></div>
             </div>
           </div>
         `;

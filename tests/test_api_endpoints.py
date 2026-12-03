@@ -826,6 +826,81 @@ def test_jobs_analytics_endpoint(client):
     assert len(d7["timeline"]) == 7
 
 
+def test_analytics_rejection_reasons_grouping(client):
+    from datetime import datetime, timezone
+    from job_filter.db.connection import connect
+    from job_filter.repositories import jobs_repo
+    from job_filter.services.jobs_service import (
+        categorize_company_reject_reason,
+        categorize_user_reject_reason,
+    )
+
+    assert categorize_company_reject_reason("Отказ 16.09: географическое ограничение, только Украина") == "location_geo"
+    assert categorize_company_reject_reason("Вакансия уже закрыта работодателем") == "role_closed"
+    assert categorize_company_reject_reason("Не прошел из-за английского — надо Fluent") == "language"
+    assert categorize_company_reject_reason("Нет опыта с ClickHouse и MongoDB") == "skills_mismatch"
+    assert categorize_company_reject_reason("Высокая конкуренция, выбраны другие кандидаты") == "competition"
+    assert categorize_company_reject_reason("Не указана (стандартный шаблон)") == "generic_template"
+    assert categorize_company_reject_reason("A, B, C, D, E, F, G") == "generic_template"
+    assert categorize_company_reject_reason(None) == "generic_template"
+    assert categorize_user_reject_reason("Не подходит локация / гражданство") == "location"
+    assert categorize_user_reject_reason("Не подходит технологический стек или опыт") == "stack"
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    conn = connect()
+    try:
+        jobs_repo.replace_job(conn, {
+            "job_id": "rj-1",
+            "title": "AI Dev",
+            "company": "GeoCorp",
+            "matched": 1,
+            "score": 80,
+            "user_status": "applied",
+            "application_stage": "rejected_by_company",
+            "company_reject_reason": "Географическое ограничение: только EU",
+            "processed_at": now_iso,
+            "applied_at": now_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "rj-2",
+            "title": "Backend Dev",
+            "company": "TemplateCo",
+            "matched": 1,
+            "score": 76,
+            "user_status": "applied",
+            "application_stage": "rejected_by_company",
+            "company_reject_reason": "Не указана (стандартный шаблон)",
+            "processed_at": now_iso,
+            "applied_at": now_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "rj-3",
+            "title": "Frontend Dev",
+            "company": "SkipCo",
+            "matched": 1,
+            "score": 72,
+            "user_status": "rejected",
+            "user_reject_reason": "Не подходит технологический стек или опыт",
+            "processed_at": now_iso,
+        })
+        conn.commit()
+    finally:
+        conn.close()
+
+    res = client.get("/api/jobs/analytics?days=0")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["company_reject_summary"]["total"] == 2
+    assert data["company_reject_summary"]["specific_count"] == 1
+    assert data["company_reject_summary"]["generic_count"] == 1
+    cats = {g["category"]: g for g in data["company_reject_reasons"]}
+    assert cats["location_geo"]["count"] == 1
+    assert cats["location_geo"]["examples"][0]["company"] == "GeoCorp"
+    assert cats["generic_template"]["count"] == 1
+    assert any(u["category"] == "stack" and u["count"] == 1 for u in data["user_reject_reasons"])
+
+
+
 
 
 
