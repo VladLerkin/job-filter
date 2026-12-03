@@ -4,11 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from job_filter.api.deps import get_db
 from job_filter.api.schemas import (
+    CreateManualApplicationRequest,
     SyncTrackerRequest,
     UpdateApplicationStageRequest,
     UpdateStatusRequest,
 )
 from job_filter.llm.agy_client import LLMError
+from job_filter.repositories.jobs_repo import _UNSET
 from job_filter.services import jobs_service, skills_service
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
@@ -20,6 +22,15 @@ def list_jobs(
     conn: sqlite3.Connection = Depends(get_db),
 ):
     return jobs_service.list_jobs(conn, tab=tab)
+
+
+@router.get("/analytics")
+def get_jobs_analytics(
+    days: int = Query(0, ge=0, le=3650, description="0 = all time, or N recent days"),
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    """Возвращает агрегированную статистику, воронку откликов, динамику по дням и источники."""
+    return jobs_service.get_analytics(conn, days=days)
 
 
 @router.post("/rescore")
@@ -89,27 +100,49 @@ def get_last_opened_job():
     return {"last_opened_job": last_opened_tracker.get()}
 
 
+@router.post("/manual-application")
+def create_manual_application_endpoint(
+    body: CreateManualApplicationRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    return jobs_service.create_manual_application(conn, body.model_dump())
+
+
 @router.patch("/{job_id}/application-stage")
 def update_job_application_stage(
     job_id: str,
     body: UpdateApplicationStageRequest,
     conn: sqlite3.Connection = Depends(get_db),
 ):
-    ok = jobs_service.update_application_stage(
+    fields = body.model_fields_set
+    updated_job = jobs_service.update_application_stage(
         conn,
         job_id=job_id,
         application_stage=body.application_stage,
-        company_reject_reason=body.company_reject_reason,
-        application_email_url=body.application_email_url,
+        company_reject_reason=body.company_reject_reason if "company_reject_reason" in fields else _UNSET,
+        application_email_url=body.application_email_url if "application_email_url" in fields else _UNSET,
+        applied_at=body.applied_at if "applied_at" in fields else _UNSET,
+        expected_salary=body.expected_salary if "expected_salary" in fields else _UNSET,
+        personal_notes=body.personal_notes if "personal_notes" in fields else _UNSET,
+        recruiter_contact=body.recruiter_contact if "recruiter_contact" in fields else _UNSET,
+        apply_url=body.apply_url if "apply_url" in fields else _UNSET,
+        work_type=body.work_type if "work_type" in fields else _UNSET,
     )
-    if not ok:
+    if not updated_job:
         raise HTTPException(status_code=404, detail="Job not found")
     return {
         "job_id": job_id,
         "user_status": "applied",
-        "application_stage": body.application_stage,
-        "company_reject_reason": body.company_reject_reason,
-        "application_email_url": body.application_email_url,
+        "application_stage": updated_job.get("application_stage"),
+        "company_reject_reason": updated_job.get("company_reject_reason"),
+        "application_email_url": updated_job.get("application_email_url"),
+        "applied_at": updated_job.get("applied_at"),
+        "expected_salary": updated_job.get("expected_salary"),
+        "personal_notes": updated_job.get("personal_notes"),
+        "recruiter_contact": updated_job.get("recruiter_contact"),
+        "apply_url": updated_job.get("apply_url"),
+        "work_type": updated_job.get("work_type"),
+        "application_stage_history": updated_job.get("application_stage_history", []),
     }
 
 

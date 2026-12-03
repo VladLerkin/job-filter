@@ -4,6 +4,8 @@ import sqlite3
 from datetime import datetime, timezone
 from typing import Any
 
+_UNSET = object()
+
 _JOB_COLUMNS = (
     "job_id", "site", "location", "is_remote", "title", "original_title", "company", "url", "date_posted",
     "seniority_level", "employment_type", "job_function", "industry", "salary",
@@ -11,7 +13,37 @@ _JOB_COLUMNS = (
     "enrichment_json", "score", "tier", "score_details_json", "user_status",
     "apply_url", "ats_domain", "user_reject_reason",
     "application_stage", "company_reject_reason", "application_email_url", "application_updated_at",
+    "applied_at", "expected_salary", "personal_notes", "recruiter_contact",
+    "work_type", "application_stage_history_json",
 )
+
+
+def _append_stage_history(
+    existing_json: str | None,
+    stage: str,
+    timestamp_iso: str,
+    note: str | None = None,
+) -> str:
+    """Добавляет запись в историю смены стадий, если стадия изменилась или история пуста."""
+    history: list[dict[str, Any]] = []
+    if existing_json:
+        try:
+            parsed = json.loads(existing_json)
+            if isinstance(parsed, list):
+                history = [item for item in parsed if isinstance(item, dict)]
+        except Exception:
+            history = []
+
+    clean_note = (note or "").strip() or None
+    if not history or history[-1].get("stage") != stage:
+        entry: dict[str, Any] = {"stage": stage, "at": timestamp_iso}
+        if clean_note:
+            entry["note"] = clean_note
+        history.append(entry)
+    elif clean_note and history[-1].get("note") != clean_note:
+        history[-1]["note"] = clean_note
+
+    return json.dumps(history, ensure_ascii=False)
 
 
 def get_processed_ids(conn: sqlite3.Connection) -> set[str]:
@@ -125,15 +157,25 @@ def set_user_status(
         )
     elif user_status == "applied":
         now_iso = datetime.now(timezone.utc).isoformat()
+        existing = conn.execute(
+            "SELECT application_stage, application_stage_history_json FROM processed_jobs WHERE job_id = ?",
+            (job_id,),
+        ).fetchone()
+        if not existing:
+            return 0
+        stage_val = existing["application_stage"] or "applied"
+        history_json = _append_stage_history(existing["application_stage_history_json"], stage_val, now_iso)
         cur = conn.execute(
             """
             UPDATE processed_jobs
             SET user_status = ?,
                 application_stage = COALESCE(application_stage, 'applied'),
-                application_updated_at = COALESCE(application_updated_at, ?)
+                applied_at = COALESCE(applied_at, ?),
+                application_updated_at = COALESCE(application_updated_at, ?),
+                application_stage_history_json = ?
             WHERE job_id = ?
             """,
-            (user_status, now_iso, job_id),
+            (user_status, now_iso, now_iso, history_json, job_id),
         )
     elif user_status in ("new", "saved"):
         cur = conn.execute(
@@ -161,36 +203,133 @@ def set_application_stage(
     conn: sqlite3.Connection,
     job_id: str,
     application_stage: str,
-    company_reject_reason: str | None = None,
-    application_email_url: str | None = None,
+    company_reject_reason: Any = _UNSET,
+    application_email_url: Any = _UNSET,
+    applied_at: Any = _UNSET,
+    expected_salary: Any = _UNSET,
+    personal_notes: Any = _UNSET,
+    recruiter_contact: Any = _UNSET,
+    apply_url: Any = _UNSET,
+    work_type: Any = _UNSET,
 ) -> int:
-    """Обновляет этап отклика (applied | confirmed | interview | rejected_by_company), причину/детали и ссылку на письмо."""
-    now_iso = datetime.now(timezone.utc).isoformat()
-    cur = conn.execute(
+    """Обновляет этап отклика, заметки, детали и дописывает переход в историю стадий."""
+    existing = conn.execute(
         """
-        UPDATE processed_jobs
-        SET user_status = 'applied',
-            application_stage = ?,
-            company_reject_reason = ?,
-            application_email_url = COALESCE(?, application_email_url),
-            application_updated_at = ?
+        SELECT application_stage, applied_at, application_stage_history_json, company_reject_reason
+        FROM processed_jobs
         WHERE job_id = ?
         """,
-        (application_stage, company_reject_reason, application_email_url, now_iso, job_id),
+        (job_id,),
+    ).fetchone()
+    if not existing:
+        return 0
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    note_for_history = None
+    if company_reject_reason is not _UNSET:
+        note_for_history = company_reject_reason
+    elif existing["application_stage"] != application_stage:
+        note_for_history = None
+
+    # Если истории ещё не было, но была старая стадия — зафиксируем сначала её
+    existing_history = existing["application_stage_history_json"]
+    if not existing_history and existing["application_stage"] and existing["application_stage"] != application_stage:
+        base_ts = existing["applied_at"] or now_iso
+        existing_history = _append_stage_history(None, existing["application_stage"], base_ts)
+
+    history_json = _append_stage_history(existing_history, application_stage, now_iso, note=note_for_history)
+
+    set_clauses = [
+        "user_status = 'applied'",
+        "application_stage = ?",
+        "applied_at = COALESCE(applied_at, ?)",
+        "application_updated_at = ?",
+        "application_stage_history_json = ?",
+    ]
+    params: list[Any] = [application_stage, now_iso, now_iso, history_json]
+
+    if company_reject_reason is not _UNSET:
+        set_clauses.append("company_reject_reason = ?")
+        params.append((company_reject_reason or "").strip() or None)
+    if application_email_url is not _UNSET:
+        clean_url = (application_email_url or "").strip() or None
+        if clean_url is not None:
+            set_clauses.append("application_email_url = ?")
+            params.append(clean_url)
+        else:
+            set_clauses.append("application_email_url = NULL")
+    if applied_at is not _UNSET:
+        clean_applied_at = (applied_at or "").strip() or None
+        if clean_applied_at:
+            set_clauses.append("applied_at = ?")
+            params.append(clean_applied_at)
+    if expected_salary is not _UNSET:
+        set_clauses.append("expected_salary = ?")
+        params.append((expected_salary or "").strip() or None)
+    if personal_notes is not _UNSET:
+        set_clauses.append("personal_notes = ?")
+        params.append((personal_notes or "").strip() or None)
+    if recruiter_contact is not _UNSET:
+        set_clauses.append("recruiter_contact = ?")
+        params.append((recruiter_contact or "").strip() or None)
+    if apply_url is not _UNSET:
+        set_clauses.append("apply_url = ?")
+        params.append((apply_url or "").strip() or None)
+    if work_type is not _UNSET:
+        wt = (work_type or "").strip().lower() or None
+        set_clauses.append("work_type = ?")
+        params.append(wt)
+        if wt == "remote":
+            set_clauses.append("is_remote = 1")
+        elif wt == "onsite":
+            set_clauses.append("is_remote = 0")
+
+    params.append(job_id)
+    cur = conn.execute(
+        f"UPDATE processed_jobs SET {', '.join(set_clauses)} WHERE job_id = ?",
+        tuple(params),
     )
     return cur.rowcount
+
+
+def create_manual_application(conn: sqlite3.Connection, record: dict[str, Any]) -> dict[str, Any]:
+    """Создаёт ручной отклик в таблице processed_jobs со статусом applied."""
+    now_iso = datetime.now(timezone.utc).isoformat()
+    applied_at = (record.get("applied_at") or "").strip() or now_iso
+    stage = (record.get("application_stage") or "applied").strip()
+    reason = (record.get("company_reject_reason") or "").strip() or None
+    history_json = _append_stage_history(None, stage, applied_at, note=reason)
+    wt = (record.get("work_type") or "").strip().lower() or None
+    is_remote = 1 if wt == "remote" else (0 if wt == "onsite" else record.get("is_remote"))
+
+    full_record = {
+        **record,
+        "user_status": "applied",
+        "matched": 1,
+        "processed_at": record.get("processed_at") or now_iso,
+        "date_posted": record.get("date_posted") or applied_at[:10],
+        "application_stage": stage,
+        "applied_at": applied_at,
+        "application_updated_at": now_iso,
+        "application_stage_history_json": history_json,
+        "work_type": wt,
+        "is_remote": is_remote,
+    }
+    replace_job(conn, full_record)
+    return full_record
 
 
 def list_applied_jobs(conn: sqlite3.Connection) -> list[dict]:
     """Возвращает все вакансии со статусом applied."""
     cur = conn.execute(
         """
-        SELECT job_id, site, location, is_remote, title, company, url, date_posted,
+        SELECT job_id, site, location, is_remote, work_type, title, company, url, date_posted,
                processed_at, score, tier, user_status, apply_url, ats_domain,
-               application_stage, company_reject_reason, application_email_url, application_updated_at
+               application_stage, company_reject_reason, application_email_url, application_updated_at,
+               applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json
         FROM processed_jobs
         WHERE user_status = 'applied'
-        ORDER BY processed_at DESC
+        ORDER BY COALESCE(applied_at, application_updated_at, processed_at) DESC
         """
     )
     return [dict(r) for r in cur.fetchall()]
@@ -218,13 +357,14 @@ def list_all(conn: sqlite3.Connection, include_description: bool = False) -> lis
         dict(r)
         for r in conn.execute(
             """
-            SELECT job_id, site, location, is_remote, title, company, url, date_posted,
+            SELECT job_id, site, location, is_remote, work_type, title, company, url, date_posted,
                    seniority_level, employment_type, job_function, industry, salary,
                    (description IS NOT NULL AND description != '') AS has_description,
                    matched, reject_reason, processed_at,
                    enrichment_json, score, tier, score_details_json, user_status,
                    apply_url, ats_domain, user_reject_reason,
-                   application_stage, company_reject_reason, application_email_url, application_updated_at
+                   application_stage, company_reject_reason, application_email_url, application_updated_at,
+                   applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json
             FROM processed_jobs
             ORDER BY processed_at DESC
             """

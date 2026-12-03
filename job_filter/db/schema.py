@@ -40,7 +40,13 @@ _DDL = (
         application_stage TEXT,
         company_reject_reason TEXT,
         application_email_url TEXT,
-        application_updated_at TEXT
+        application_updated_at TEXT,
+        applied_at TEXT,
+        expected_salary TEXT,
+        personal_notes TEXT,
+        recruiter_contact TEXT,
+        work_type TEXT,
+        application_stage_history_json TEXT
     )
     """,
     """
@@ -124,6 +130,12 @@ _PROCESSED_JOBS_MIGRATIONS = {
     "company_reject_reason": "TEXT",
     "application_email_url": "TEXT",
     "application_updated_at": "TEXT",
+    "applied_at": "TEXT",
+    "expected_salary": "TEXT",
+    "personal_notes": "TEXT",
+    "recruiter_contact": "TEXT",
+    "work_type": "TEXT",
+    "application_stage_history_json": "TEXT",
 }
 
 

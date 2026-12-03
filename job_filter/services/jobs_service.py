@@ -1,10 +1,15 @@
 """Сервис работы со списком вакансий: агрегация статистики, фильтрация по вкладкам, ATS-метки и сортировка."""
+from collections import Counter
+from datetime import datetime, timedelta, timezone
 import json
 import logging
 import sqlite3
+import uuid
 
 from job_filter import config
+from job_filter.llm.application_tracker import ACTIVE_INTERVIEW_STAGES
 from job_filter.repositories import blacklist_repo, jobs_repo
+from job_filter.repositories.jobs_repo import _UNSET
 from job_filter.services.blacklist_service import last_opened_tracker
 from job_filter.utils.urls import (
     ATS_DOMAIN_ALIASES,
@@ -93,6 +98,8 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         "applied_waiting": 0,
         "applied_confirmed": 0,
         "applied_interview": 0,
+        "applied_offer": 0,
+        "applied_no_response": 0,
         "applied_rejected": 0,
         "rejected": 0,
         "rejected_user": 0,
@@ -123,8 +130,12 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
             d["application_stage"] = app_stage
             if app_stage == "confirmed":
                 stats["applied_confirmed"] += 1
-            elif app_stage == "interview":
+            elif app_stage in ACTIVE_INTERVIEW_STAGES:
                 stats["applied_interview"] += 1
+            elif app_stage == "offer":
+                stats["applied_offer"] += 1
+            elif app_stage == "no_response":
+                stats["applied_no_response"] += 1
             elif app_stage == "rejected_by_company":
                 stats["applied_rejected"] += 1
             else:
@@ -219,6 +230,17 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         d.pop("enrichment_json", None)
         d.pop("score_details_json", None)
 
+        stage_history = []
+        if d.get("application_stage_history_json"):
+            try:
+                parsed_hist = json.loads(d["application_stage_history_json"])
+                if isinstance(parsed_hist, list):
+                    stage_history = parsed_hist
+            except Exception:
+                stage_history = []
+        d["application_stage_history"] = stage_history
+        d.pop("application_stage_history_json", None)
+
         comp_key = normalize_company_key(d.get("company"))
         ats_dom = (
             d.get("ats_domain")
@@ -268,12 +290,20 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         dt = item.get("date_posted") or ""
         if tab == "applied":
             stage_order = {
-                "interview": 3,
-                "confirmed": 2,
-                "applied": 1,
+                "offer": 10,
+                "final_interview": 9,
+                "tech_interview": 8,
+                "test_task": 7,
+                "hr_interview": 6,
+                "interview": 6,
+                "ai_interview": 5,
+                "confirmed": 3,
+                "applied": 2,
+                "no_response": 1,
                 "rejected_by_company": 0,
-            }.get(item.get("application_stage") or "applied", 1)
-            return (stage_order, not_bad_board, clean_title, sc, dt)
+            }.get(item.get("application_stage") or "applied", 2)
+            applied_dt = item.get("applied_at") or item.get("application_updated_at") or dt
+            return (stage_order, applied_dt, not_bad_board, clean_title, sc)
         return (not_bad_board, clean_title, sc, dt)
 
     items.sort(key=sort_key, reverse=True)
@@ -299,25 +329,90 @@ def update_application_stage(
     conn: sqlite3.Connection,
     job_id: str,
     application_stage: str,
-    company_reject_reason: str | None = None,
-    application_email_url: str | None = None,
-) -> bool:
+    company_reject_reason: object = _UNSET,
+    application_email_url: object = _UNSET,
+    applied_at: object = _UNSET,
+    expected_salary: object = _UNSET,
+    personal_notes: object = _UNSET,
+    recruiter_contact: object = _UNSET,
+    apply_url: object = _UNSET,
+    work_type: object = _UNSET,
+) -> dict | None:
     from job_filter.llm.application_tracker import build_gmail_search_url
 
-    if not application_email_url and application_stage == "interview":
+    email_url_arg = application_email_url
+    if (email_url_arg is _UNSET or not email_url_arg) and (
+        application_stage in ACTIVE_INTERVIEW_STAGES or application_stage == "offer"
+    ):
         job = jobs_repo.get_job(conn, job_id)
-        if job:
-            application_email_url = job.get("application_email_url") or build_gmail_search_url(job.get("company"))
+        if job and not job.get("application_email_url"):
+            generated = build_gmail_search_url(job.get("company"))
+            if generated:
+                email_url_arg = generated
 
     updated = jobs_repo.set_application_stage(
         conn,
         job_id=job_id,
         application_stage=application_stage,
         company_reject_reason=company_reject_reason,
-        application_email_url=application_email_url,
+        application_email_url=email_url_arg,
+        applied_at=applied_at,
+        expected_salary=expected_salary,
+        personal_notes=personal_notes,
+        recruiter_contact=recruiter_contact,
+        apply_url=apply_url,
+        work_type=work_type,
     )
     conn.commit()
-    return updated > 0
+    if updated <= 0:
+        return None
+    job = jobs_repo.get_job(conn, job_id)
+    if job and job.get("application_stage_history_json"):
+        try:
+            job["application_stage_history"] = json.loads(job["application_stage_history_json"])
+        except Exception:
+            job["application_stage_history"] = []
+    elif job:
+        job["application_stage_history"] = []
+    return job
+
+
+def create_manual_application(conn: sqlite3.Connection, data: dict) -> dict:
+    """Создаёт ручной отклик во вкладке Applied."""
+    job_id = f"manual-{uuid.uuid4().hex[:10]}"
+    title = (data.get("title") or "").strip()
+    company = (data.get("company") or "").strip() or "Unknown"
+    url = (data.get("url") or "").strip() or None
+    apply_url = (data.get("apply_url") or "").strip() or None
+    site = (data.get("site") or "manual").strip().lower() or "manual"
+    ats_domain = extract_root_domain(apply_url or url)
+
+    record = {
+        "job_id": job_id,
+        "site": site,
+        "title": title,
+        "original_title": title,
+        "company": company,
+        "url": url,
+        "apply_url": apply_url,
+        "ats_domain": ats_domain,
+        "work_type": (data.get("work_type") or "").strip().lower() or None,
+        "applied_at": (data.get("applied_at") or "").strip() or None,
+        "application_stage": data.get("application_stage") or "applied",
+        "expected_salary": (data.get("expected_salary") or "").strip() or None,
+        "company_reject_reason": (data.get("company_reject_reason") or "").strip() or None,
+        "personal_notes": (data.get("personal_notes") or "").strip() or None,
+        "recruiter_contact": (data.get("recruiter_contact") or "").strip() or None,
+        "application_email_url": (data.get("application_email_url") or "").strip() or None,
+    }
+    created = jobs_repo.create_manual_application(conn, record)
+    conn.commit()
+    try:
+        created["application_stage_history"] = json.loads(created.get("application_stage_history_json") or "[]")
+    except Exception:
+        created["application_stage_history"] = []
+    created.pop("application_stage_history_json", None)
+    return created
 
 
 def get_tracker_prompt(
@@ -364,14 +459,15 @@ def sync_applied_tracker(
                     conn,
                     job_id=jid,
                     application_stage=stage,
-                    company_reject_reason=reason,
-                    application_email_url=email_url,
+                    company_reject_reason=reason if reason is not None else _UNSET,
+                    application_email_url=email_url if email_url is not None else _UNSET,
                 )
         conn.commit()
 
     counts = {
         "confirmed": sum(1 for u in updates if u.get("stage") == "confirmed"),
-        "interview": sum(1 for u in updates if u.get("stage") == "interview"),
+        "interview": sum(1 for u in updates if u.get("stage") in ACTIVE_INTERVIEW_STAGES),
+        "offer": sum(1 for u in updates if u.get("stage") == "offer"),
         "rejected_by_company": sum(1 for u in updates if u.get("stage") == "rejected_by_company"),
     }
     return {
@@ -403,4 +499,307 @@ def record_opened(conn: sqlite3.Connection, job_id: str) -> dict | None:
         apply_url=apply_url,
         ats_domain=ats_domain,
     )
+
+
+def _extract_date_str(ts: str | None) -> str | None:
+    """Извлекает дату YYYY-MM-DD из ISO/SQLite строки времени."""
+    if not ts or not isinstance(ts, str):
+        return None
+    s = ts.strip()
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+        candidate = s[:10]
+        if candidate[:4].isdigit() and candidate[5:7].isdigit() and candidate[8:10].isdigit():
+            return candidate
+    return None
+
+
+def _pct(part: int, total: int) -> float:
+    if total <= 0:
+        return 0.0
+    return round((part / total) * 100.0, 1)
+
+
+def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
+    """Агрегирует статистику, воронку откликов, динамику по дням и разбивку по источникам."""
+    rows = jobs_repo.list_all(conn, include_description=False)
+
+    top_thr = config.TOP_SCORE_THRESHOLD
+    good_thr = config.GOOD_SCORE_THRESHOLD
+    fair_thr = config.FAIR_SCORE_THRESHOLD
+
+    today_dt = datetime.now(timezone.utc).date()
+    cutoff_date: str | None = None
+    if days and days > 0:
+        cutoff_date = (today_dt - timedelta(days=days - 1)).isoformat()
+
+    summary = {
+        "total_processed": 0,
+        "matched_actionable": 0,
+        "top_match": 0,
+        "good_match": 0,
+        "fair_match": 0,
+        "pending_llm": 0,
+        "rejected_auto": 0,
+        "rejected_user": 0,
+        "applied_total": 0,
+        "applied_waiting": 0,
+        "applied_confirmed": 0,
+        "applied_interview": 0,
+        "applied_offer": 0,
+        "applied_no_response": 0,
+        "applied_rejected": 0,
+        "applied_with_response": 0,
+    }
+
+    stage_keys = (
+        "applied",
+        "confirmed",
+        "ai_interview",
+        "hr_interview",
+        "interview",
+        "test_task",
+        "tech_interview",
+        "final_interview",
+        "offer",
+        "no_response",
+        "rejected_by_company",
+    )
+    application_stages = {k: 0 for k in stage_keys}
+
+    # Таймлайн: date -> {processed, matched, applied, confirmed, interview, offer, rejected_by_company}
+    timeline_map: dict[str, dict[str, int]] = {}
+    if cutoff_date and days <= 90:
+        for offset in range(days):
+            d_str = (today_dt - timedelta(days=days - 1 - offset)).isoformat()
+            timeline_map[d_str] = {
+                "processed": 0,
+                "matched": 0,
+                "applied": 0,
+                "confirmed": 0,
+                "interview": 0,
+                "offer": 0,
+                "rejected_by_company": 0,
+            }
+
+    def ensure_day(d_str: str) -> dict[str, int]:
+        if d_str not in timeline_map:
+            timeline_map[d_str] = {
+                "processed": 0,
+                "matched": 0,
+                "applied": 0,
+                "confirmed": 0,
+                "interview": 0,
+                "offer": 0,
+                "rejected_by_company": 0,
+            }
+        return timeline_map[d_str]
+
+    by_source_map: dict[str, dict[str, int]] = {}
+
+    def ensure_source(site_name: str) -> dict[str, int]:
+        if site_name not in by_source_map:
+            by_source_map[site_name] = {
+                "processed": 0,
+                "matched": 0,
+                "applied": 0,
+                "waiting": 0,
+                "confirmed": 0,
+                "interview": 0,
+                "offer": 0,
+                "no_response": 0,
+                "rejected_by_company": 0,
+            }
+        return by_source_map[site_name]
+
+    auto_reject_counter: Counter[str] = Counter()
+
+    for r in rows:
+        u_status = r.get("user_status") or "new"
+        score = r.get("score")
+        matched_flag = r.get("matched")
+        has_desc = bool(r.get("has_description"))
+        reject_reason = r.get("reject_reason")
+        site = (r.get("site") or "linkedin").strip().lower() or "linkedin"
+
+        proc_date = _extract_date_str(r.get("processed_at"))
+        app_date = (
+            _extract_date_str(r.get("applied_at"))
+            or _extract_date_str(r.get("application_updated_at"))
+            or proc_date
+        )
+        upd_date = _extract_date_str(r.get("application_updated_at")) or app_date
+
+        in_proc_window = cutoff_date is None or (proc_date is not None and proc_date >= cutoff_date)
+        in_app_window = cutoff_date is None or (app_date is not None and app_date >= cutoff_date)
+
+        is_user_rejected = u_status in ("hidden", "rejected")
+        is_matched_quality = (
+            u_status in ("applied", "saved")
+            or (matched_flag == 1 and score is not None and score >= fair_thr)
+        )
+
+        if in_proc_window:
+            summary["total_processed"] += 1
+            src = ensure_source(site)
+            src["processed"] += 1
+            if is_matched_quality:
+                summary["matched_actionable"] += 1
+                src["matched"] += 1
+
+            if proc_date:
+                day_bucket = ensure_day(proc_date)
+                day_bucket["processed"] += 1
+                if is_matched_quality:
+                    day_bucket["matched"] += 1
+
+            if u_status == "applied":
+                pass
+            elif u_status == "saved":
+                if score is not None and score >= top_thr:
+                    summary["top_match"] += 1
+                elif score is not None and score >= good_thr:
+                    summary["good_match"] += 1
+                else:
+                    summary["fair_match"] += 1
+            elif is_user_rejected:
+                summary["rejected_user"] += 1
+            elif score is not None:
+                if matched_flag == 1 and score >= top_thr:
+                    summary["top_match"] += 1
+                elif matched_flag == 1 and good_thr <= score < top_thr:
+                    summary["good_match"] += 1
+                elif matched_flag == 1 and fair_thr <= score < good_thr:
+                    summary["fair_match"] += 1
+                else:
+                    summary["rejected_auto"] += 1
+                    cat, _ = parse_auto_reject(reject_reason, score)
+                    auto_reject_counter[cat] += 1
+            elif has_desc and not reject_reason:
+                summary["pending_llm"] += 1
+            else:
+                summary["rejected_auto"] += 1
+                cat, _ = parse_auto_reject(reject_reason, score)
+                auto_reject_counter[cat] += 1
+
+        if u_status == "applied" and in_app_window:
+            stage = (r.get("application_stage") or "applied").strip()
+            if stage not in application_stages:
+                stage = "applied"
+            application_stages[stage] += 1
+            summary["applied_total"] += 1
+
+            src = ensure_source(site)
+            src["applied"] += 1
+
+            if app_date:
+                ensure_day(app_date)["applied"] += 1
+
+            outcome_date = upd_date or app_date
+            if stage == "confirmed":
+                summary["applied_confirmed"] += 1
+                summary["applied_with_response"] += 1
+                src["confirmed"] += 1
+                if outcome_date and (cutoff_date is None or outcome_date >= cutoff_date):
+                    ensure_day(outcome_date)["confirmed"] += 1
+            elif stage in ACTIVE_INTERVIEW_STAGES:
+                summary["applied_interview"] += 1
+                summary["applied_with_response"] += 1
+                src["interview"] += 1
+                if outcome_date and (cutoff_date is None or outcome_date >= cutoff_date):
+                    ensure_day(outcome_date)["interview"] += 1
+            elif stage == "offer":
+                summary["applied_offer"] += 1
+                summary["applied_with_response"] += 1
+                src["offer"] += 1
+                if outcome_date and (cutoff_date is None or outcome_date >= cutoff_date):
+                    ensure_day(outcome_date)["offer"] += 1
+            elif stage == "no_response":
+                summary["applied_no_response"] += 1
+                src["no_response"] += 1
+            elif stage == "rejected_by_company":
+                summary["applied_rejected"] += 1
+                summary["applied_with_response"] += 1
+                src["rejected_by_company"] += 1
+                if outcome_date and (cutoff_date is None or outcome_date >= cutoff_date):
+                    ensure_day(outcome_date)["rejected_by_company"] += 1
+            else:
+                summary["applied_waiting"] += 1
+                src["waiting"] += 1
+
+    applied_total = summary["applied_total"]
+    total_proc = summary["total_processed"]
+
+    rates = {
+        "match_rate": _pct(summary["matched_actionable"], total_proc),
+        "apply_rate": _pct(applied_total, total_proc),
+        "response_rate": _pct(summary["applied_with_response"], applied_total),
+        "confirmed_rate": _pct(summary["applied_confirmed"], applied_total),
+        "interview_rate": _pct(summary["applied_interview"] + summary["applied_offer"], applied_total),
+        "offer_rate": _pct(summary["applied_offer"], applied_total),
+        "rejection_rate": _pct(summary["applied_rejected"], applied_total),
+    }
+
+    funnel = [
+        {"key": "processed", "count": total_proc, "pct_of_processed": 100.0 if total_proc > 0 else 0.0},
+        {"key": "matched", "count": summary["matched_actionable"], "pct_of_processed": _pct(summary["matched_actionable"], total_proc)},
+        {"key": "applied", "count": applied_total, "pct_of_processed": _pct(applied_total, total_proc)},
+        {
+            "key": "any_response",
+            "count": summary["applied_with_response"],
+            "pct_of_applied": _pct(summary["applied_with_response"], applied_total),
+        },
+        {
+            "key": "confirmed_plus",
+            "count": summary["applied_confirmed"] + summary["applied_interview"] + summary["applied_offer"],
+            "pct_of_applied": _pct(
+                summary["applied_confirmed"] + summary["applied_interview"] + summary["applied_offer"],
+                applied_total,
+            ),
+        },
+        {
+            "key": "interview_plus",
+            "count": summary["applied_interview"] + summary["applied_offer"],
+            "pct_of_applied": _pct(summary["applied_interview"] + summary["applied_offer"], applied_total),
+        },
+        {
+            "key": "offer",
+            "count": summary["applied_offer"],
+            "pct_of_applied": _pct(summary["applied_offer"], applied_total),
+        },
+    ]
+
+    timeline = [
+        {"date": d, **timeline_map[d]}
+        for d in sorted(timeline_map.keys())
+    ]
+
+    by_source = []
+    for site_name, vals in sorted(
+        by_source_map.items(),
+        key=lambda kv: (kv[1]["applied"], kv[1]["processed"]),
+        reverse=True,
+    ):
+        resp_cnt = vals["confirmed"] + vals["interview"] + vals["offer"] + vals["rejected_by_company"]
+        by_source.append({
+            "site": site_name,
+            **vals,
+            "response_rate": _pct(resp_cnt, vals["applied"]),
+        })
+
+    auto_reject_reasons = [
+        {"category": cat, "count": cnt, "pct": _pct(cnt, summary["rejected_auto"])}
+        for cat, cnt in auto_reject_counter.most_common(8)
+    ]
+
+    return {
+        "days": days,
+        "cutoff_date": cutoff_date,
+        "summary": summary,
+        "rates": rates,
+        "application_stages": application_stages,
+        "funnel": funnel,
+        "timeline": timeline,
+        "by_source": by_source,
+        "auto_reject_reasons": auto_reject_reasons,
+    }
 

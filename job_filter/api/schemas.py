@@ -26,9 +26,46 @@ class UpdateStatusRequest(BaseModel):
     user_reject_reason: str | None = None
 
 
+ApplicationStageLiteral = Literal[
+    "applied",
+    "confirmed",
+    "ai_interview",
+    "hr_interview",
+    "interview",
+    "test_task",
+    "tech_interview",
+    "final_interview",
+    "offer",
+    "no_response",
+    "rejected_by_company",
+]
+
+
 class UpdateApplicationStageRequest(BaseModel):
-    application_stage: Literal["applied", "confirmed", "interview", "rejected_by_company"]
+    application_stage: ApplicationStageLiteral
     company_reject_reason: str | None = None
+    application_email_url: str | None = None
+    applied_at: str | None = None
+    expected_salary: str | None = None
+    personal_notes: str | None = None
+    recruiter_contact: str | None = None
+    apply_url: str | None = None
+    work_type: Literal["remote", "hybrid", "onsite", ""] | None = None
+
+
+class CreateManualApplicationRequest(BaseModel):
+    title: str = Field(..., min_length=1)
+    company: str = ""
+    applied_at: str | None = None
+    application_stage: ApplicationStageLiteral = "applied"
+    url: str | None = None
+    apply_url: str | None = None
+    site: str = "manual"
+    work_type: Literal["remote", "hybrid", "onsite", ""] | None = None
+    expected_salary: str | None = None
+    company_reject_reason: str | None = None
+    personal_notes: str | None = None
+    recruiter_contact: str | None = None
     application_email_url: str | None = None
 
 

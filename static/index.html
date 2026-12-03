@@ -18,15 +18,20 @@
             agy CLI + Hirify Skill Scorer
           </span>
           <span id="appVersionBadge" class="text-xs font-mono font-medium px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-            v1.8.1
+            v1.9.0
           </span>
         </h1>
         <p class="text-xs text-slate-400 mt-0.5" data-i18n="app_subtitle">
           Candidate: Vladislav Yarygin • AI Agentic & Senior Backend (Java, Kotlin, Python) • Remote / B2B
         </p>
       </div>
-      <!-- Language Switcher -->
+      <!-- Language Switcher & Quick Analytics -->
       <div class="flex items-center gap-2">
+        <button id="btnHeaderAnalytics" onclick="switchTab('analytics')"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-950/70 hover:bg-cyan-900/80 text-cyan-200 border border-cyan-700/70 transition flex items-center gap-1.5 shadow-sm"
+          data-i18n="tab_analytics">
+          📊 Analytics
+        </button>
         <div class="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-700 text-xs shadow-inner">
           <button id="langBtnEn" onclick="setLanguage('en')" class="px-2.5 py-1 rounded-md transition text-white bg-indigo-600 font-bold">EN</button>
           <button id="langBtnRu" onclick="setLanguage('ru')" class="px-2.5 py-1 rounded-md transition text-slate-400 hover:text-white font-medium">RU</button>
@@ -306,6 +311,9 @@
       </div>
 
       <div class="flex items-center gap-2 whitespace-nowrap shrink-0">
+        <button data-tab="analytics" onclick="switchTab('analytics')" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-950/60 text-cyan-300 hover:bg-cyan-900/60 border border-cyan-800/60" data-i18n="tab_analytics">
+          📊 Analytics
+        </button>
         <button data-tab="blacklist" onclick="switchTab('blacklist')" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-red-950/60 text-red-300 hover:bg-red-900/60 border border-red-800/60">
           ⛔ <span data-i18n="tab_blacklist_text">Blacklist</span> (<span id="cntBadBoards">2</span>)
         </button>
@@ -319,6 +327,82 @@
           🔄 Rescore Jobs
         </button>
         <span class="text-xs text-slate-400"><span data-i18n="total_in_db">Total in DB:</span> <strong id="cntTotal" class="text-slate-200">0</strong></span>
+      </div>
+    </section>
+
+    <!-- Панель аналитики и графиков -->
+    <section id="analyticsSection" class="hidden card rounded-xl p-6 shadow-lg space-y-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div>
+          <h2 class="text-base font-bold text-white flex items-center gap-2">
+            <span data-i18n="analytics_title">📊 Job Search Analytics & Funnel</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5" data-i18n="analytics_desc">
+            Processed vacancies, applications, confirmations, interviews, offers, and rejections over time.
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex items-center bg-slate-950 p-1 rounded-lg border border-slate-700 text-xs" id="analyticsPeriodBar">
+            <button data-days="7" onclick="setAnalyticsPeriod(7)" class="analytics-period-btn px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition" data-i18n="period_7d">7d</button>
+            <button data-days="30" onclick="setAnalyticsPeriod(30)" class="analytics-period-btn px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition" data-i18n="period_30d">30d</button>
+            <button data-days="90" onclick="setAnalyticsPeriod(90)" class="analytics-period-btn px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition" data-i18n="period_90d">90d</button>
+            <button data-days="0" onclick="setAnalyticsPeriod(0)" class="analytics-period-btn px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition" data-i18n="period_all">All time</button>
+          </div>
+          <button onclick="loadAnalytics()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition" data-i18n="btn_refresh">
+            🔄 Refresh
+          </button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div id="analyticsKpiGrid" class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3"></div>
+
+      <!-- Funnel + Applied Breakdown Donut -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-6 p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white" data-i18n="analytics_funnel_title">🎯 Conversion Funnel</h3>
+            <span id="analyticsFunnelSubtitle" class="text-[11px] text-slate-400"></span>
+          </div>
+          <div id="analyticsFunnel" class="space-y-2.5"></div>
+        </div>
+
+        <div class="lg:col-span-6 p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white" data-i18n="analytics_stages_title">🍩 Applied Status Breakdown</h3>
+            <span class="text-[11px] text-slate-400" data-i18n="analytics_click_hint">Click a status to filter Applied</span>
+          </div>
+          <div id="analyticsDonutWrap" class="flex flex-col sm:flex-row items-center gap-5 pt-1"></div>
+        </div>
+      </div>
+
+      <!-- Daily Activity Chart -->
+      <div class="p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-sm font-bold text-white" data-i18n="analytics_timeline_title">📈 Daily Activity</h3>
+          <div class="inline-flex items-center bg-slate-950 p-1 rounded-lg border border-slate-700 text-xs">
+            <button id="btnTimelineApplied" onclick="setAnalyticsTimelineMode('applied')" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition" data-i18n="timeline_mode_applied">
+              Applications & Replies
+            </button>
+            <button id="btnTimelineProcessed" onclick="setAnalyticsTimelineMode('processed')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition" data-i18n="timeline_mode_processed">
+              Processed & Matched
+            </button>
+          </div>
+        </div>
+        <div id="analyticsTimelineLegend" class="flex flex-wrap items-center gap-3 text-[11px] text-slate-300"></div>
+        <div id="analyticsTimelineWrap" class="w-full overflow-x-auto"></div>
+      </div>
+
+      <!-- Sources + Auto-Reject Reasons -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+          <h3 class="text-sm font-bold text-white" data-i18n="analytics_sources_title">🌐 Performance by Source</h3>
+          <div id="analyticsSourcesWrap" class="overflow-x-auto"></div>
+        </div>
+        <div class="lg:col-span-5 p-4 rounded-xl bg-slate-900/80 border border-slate-800 space-y-3">
+          <h3 class="text-sm font-bold text-white" data-i18n="analytics_rejects_title">🛡️ Auto-Filter Rejection Reasons</h3>
+          <div id="analyticsRejectReasonsWrap" class="space-y-2"></div>
+        </div>
       </div>
     </section>
 
@@ -567,43 +651,58 @@
     </section>
 
     <!-- Панель трекера откликов внутри вкладки "Applied" (@job-application-tracker) -->
-    <section id="appliedTrackerBar" class="hidden card rounded-xl p-4 shadow-lg space-y-3.5 border border-emerald-800/50">
+    <section id="appliedTrackerBar" class="hidden card rounded-xl p-4 shadow-lg space-y-3 border border-emerald-800/50">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
         <div class="flex flex-wrap items-center gap-1.5">
           <span class="text-xs font-semibold text-slate-400 mr-1" data-i18n="applied_funnel_label">Воронка откликов:</span>
-          <button id="btnAppliedStageAll" onclick="setAppliedStageFilter('all')" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow">
-            <span data-i18n="applied_stage_all">Все отклики</span> (<span id="cntAppliedAll">0</span>)
+          <button id="btnAppliedStageAll" onclick="setAppliedStageFilter('all')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow">
+            <span data-i18n="applied_stage_all">Все</span> (<span id="cntAppliedAll">0</span>)
           </button>
-          <button id="btnAppliedStageWaiting" onclick="setAppliedStageFilter('applied')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">
-            ⏳ <span data-i18n="applied_stage_waiting">Ждём ответа</span> (<span id="cntAppliedWaiting">0</span>)
+          <button id="btnAppliedStageWaiting" onclick="setAppliedStageFilter('applied')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700">
+            ⏳ <span data-i18n="applied_stage_waiting">Ждём</span> (<span id="cntAppliedWaiting">0</span>)
           </button>
-          <button id="btnAppliedStageConfirmed" onclick="setAppliedStageFilter('confirmed')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-sky-300 hover:bg-slate-700">
+          <button id="btnAppliedStageConfirmed" onclick="setAppliedStageFilter('confirmed')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-sky-300 hover:bg-slate-700">
             📩 <span data-i18n="applied_stage_confirmed">Подтверждено</span> (<span id="cntAppliedConfirmed">0</span>)
           </button>
-          <button id="btnAppliedStageInterview" onclick="setAppliedStageFilter('interview')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-emerald-300 hover:bg-slate-700">
-            🎤 <span data-i18n="applied_stage_interview">HR / Интервью</span> (<span id="cntAppliedInterview">0</span>)
+          <button id="btnAppliedStageInterview" onclick="setAppliedStageFilter('active_interviews')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-emerald-300 hover:bg-slate-700">
+            🚀 <span data-i18n="applied_stage_interview">Интервью</span> (<span id="cntAppliedInterview">0</span>)
           </button>
-          <button id="btnAppliedStageRejected" onclick="setAppliedStageFilter('rejected_by_company')" class="px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-rose-300 hover:bg-slate-700">
-            ❌ <span data-i18n="applied_stage_rejected">Отказ компании</span> (<span id="cntAppliedRejected">0</span>)
+          <button id="btnAppliedStageOffer" onclick="setAppliedStageFilter('offer')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-amber-300 hover:bg-slate-700">
+            🎉 <span data-i18n="applied_stage_offer">Оффер</span> (<span id="cntAppliedOffer">0</span>)
+          </button>
+          <button id="btnAppliedStageNoResponse" onclick="setAppliedStageFilter('no_response')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-400 hover:bg-slate-700">
+            👻 <span data-i18n="applied_stage_no_response">Нет ответа</span> (<span id="cntAppliedNoResponse">0</span>)
+          </button>
+          <button id="btnAppliedStageRejected" onclick="setAppliedStageFilter('rejected_by_company')" class="px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-rose-300 hover:bg-slate-700">
+            ❌ <span data-i18n="applied_stage_rejected">Отказ</span> (<span id="cntAppliedRejected">0</span>)
           </button>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
-          <button onclick="copyTrackerPromptQuick()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-700/60 text-xs font-medium transition" title="Copy ready-to-use @job-application-tracker prompt with your applied companies">
-            📋 <span data-i18n="btn_copy_tracker_prompt">Промпт для @job-application-tracker</span>
+          <button onclick="openManualApplicationModal()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow transition flex items-center gap-1" title="Добавить отклик вручную (Telegram, HH, рефералка и т.д.)">
+            <span>➕</span>
+            <span data-i18n="btn_add_manual_application">Добавить отклик</span>
           </button>
-          <button onclick="openTrackerSyncModal()" class="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white text-xs font-semibold shadow-md transition flex items-center gap-1.5">
+          <button onclick="copyTrackerPromptQuick()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-700/60 text-xs font-medium transition" title="Copy ready-to-use @job-application-tracker prompt with your applied companies">
+            📋 <span data-i18n="btn_copy_tracker_prompt">Промпт</span>
+          </button>
+          <button onclick="openTrackerSyncModal()" class="px-3 py-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-emerald-600 hover:from-indigo-500 hover:to-emerald-500 text-white text-xs font-semibold shadow-md transition flex items-center gap-1.5">
             <span>🤖</span>
-            <span data-i18n="btn_sync_tracker">Синхронизировать с @job-application-tracker</span>
+            <span data-i18n="btn_sync_tracker">Синхр. с почтой</span>
           </button>
         </div>
+      </div>
+
+      <!-- Подфильтры по этапам интервью (AI, HR, Тестовое, Техническое, Финал) -->
+      <div id="appliedInterviewSubStagesWrap" class="hidden flex flex-wrap items-center justify-between gap-2">
+        <div id="appliedInterviewSubStagesChips" class="flex flex-wrap items-center gap-1.5"></div>
+        <span id="appliedActiveFilterTip" class="text-[11px] text-indigo-300"></span>
       </div>
 
       <!-- Причины отказов от компаний (если есть) -->
       <div id="appliedCompanyReasonsWrap" class="hidden space-y-1.5">
         <div class="text-xs text-slate-400 font-medium flex items-center justify-between">
           <span data-i18n="applied_company_reasons_title">📋 Причины отказов от компаний (из писем):</span>
-          <span id="appliedActiveFilterTip" class="text-[11px] text-indigo-300"></span>
         </div>
         <div id="appliedCompanyReasonsChips" class="flex flex-wrap items-center gap-1.5 pt-1"></div>
       </div>
@@ -1081,43 +1180,114 @@
     </div>
   </div>
 
-  <!-- Модальное окно ручного изменения статуса ответа компании в Applied -->
+  <!-- Модальное окно редактирования отклика, стадий, заметок и контактов -->
   <div id="companyStageModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
-    <div class="card rounded-xl max-w-lg w-full p-6 shadow-2xl border border-indigo-800/70 space-y-4">
-      <div class="flex items-start justify-between gap-2">
+    <div class="card rounded-xl max-w-2xl w-full p-6 shadow-2xl border border-indigo-800/70 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
         <div>
-          <h3 class="text-base font-bold text-white" data-i18n="modal_company_stage_title">📬 Статус ответа компании</h3>
+          <h3 class="text-base font-bold text-white" data-i18n="modal_company_stage_title">📬 Карточка отклика и заметки</h3>
           <p id="modalCompanyStageSubtitle" class="text-xs text-slate-400 mt-1"></p>
         </div>
         <button onclick="closeCompanyStageModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
       </div>
 
-      <div class="space-y-3">
+      <div class="space-y-3.5">
         <div>
-          <label class="block text-xs text-slate-300 mb-1.5 font-medium" data-i18n="modal_company_stage_select_label">Этап отклика:</label>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" id="stageBtn_applied" onclick="selectCompanyStageInModal('applied')" class="px-3 py-2 rounded-lg border text-xs font-medium text-left transition">
-              ⏳ Ждём ответа (Sent)
+          <label class="block text-xs text-slate-300 mb-1.5 font-medium" data-i18n="modal_company_stage_select_label">Этап воронки:</label>
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+            <button type="button" id="stageBtn_applied" onclick="selectCompanyStageInModal('applied')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              ⏳ Отправлено
             </button>
-            <button type="button" id="stageBtn_confirmed" onclick="selectCompanyStageInModal('confirmed')" class="px-3 py-2 rounded-lg border text-xs font-medium text-left transition">
-              📩 Подтверждение (Confirmed)
+            <button type="button" id="stageBtn_confirmed" onclick="selectCompanyStageInModal('confirmed')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              📩 Подтверждено
             </button>
-            <button type="button" id="stageBtn_interview" onclick="selectCompanyStageInModal('interview')" class="px-3 py-2 rounded-lg border text-xs font-medium text-left transition">
-              🎤 HR-скрининг / Интервью
+            <button type="button" id="stageBtn_ai_interview" onclick="selectCompanyStageInModal('ai_interview')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              🤖 AI-интервью
             </button>
-            <button type="button" id="stageBtn_rejected_by_company" onclick="selectCompanyStageInModal('rejected_by_company')" class="px-3 py-2 rounded-lg border text-xs font-medium text-left transition">
-              ❌ Отказ от компании
+            <button type="button" id="stageBtn_hr_interview" onclick="selectCompanyStageInModal('hr_interview')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              📞 HR-скрининг
             </button>
+            <button type="button" id="stageBtn_test_task" onclick="selectCompanyStageInModal('test_task')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              💻 Тестовое
+            </button>
+            <button type="button" id="stageBtn_tech_interview" onclick="selectCompanyStageInModal('tech_interview')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              🛠 Техническое
+            </button>
+            <button type="button" id="stageBtn_final_interview" onclick="selectCompanyStageInModal('final_interview')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              🎯 Финал
+            </button>
+            <button type="button" id="stageBtn_offer" onclick="selectCompanyStageInModal('offer')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              🎉 Оффер
+            </button>
+            <button type="button" id="stageBtn_no_response" onclick="selectCompanyStageInModal('no_response')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              👻 Нет ответа
+            </button>
+            <button type="button" id="stageBtn_rejected_by_company" onclick="selectCompanyStageInModal('rejected_by_company')" class="px-2.5 py-2 rounded-lg border text-xs font-medium text-left transition">
+              ❌ Отказ
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">📅 Дата отклика</label>
+            <input id="modalCompanyStageAppliedAtInput" type="date"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">💰 Запрошенная ЗП</label>
+            <input id="modalCompanyStageSalaryInput" type="text" placeholder="напр. $5500 / 20k AED"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">🏢 Формат работы</label>
+            <select id="modalCompanyStageWorkTypeInput"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500">
+              <option value="">Не указан</option>
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">Onsite</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">🔗 Ссылка на форму отклика (ATS)</label>
+            <input id="modalCompanyStageApplyUrlInput" type="text" placeholder="https://jobs.ashbyhq.com/..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">✉️ Письмо / Calendly / AI-интервью</label>
+            <div class="flex gap-1.5">
+              <input id="modalCompanyStageEmailUrlInput" type="text" placeholder="https://mail.google.com/... или ссылка на интервью"
+                class="flex-1 min-w-0 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+              <button type="button" onclick="fillGmailSearchLinkInModal()" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs whitespace-nowrap" title="Сгенерировать ссылку поиска письма от этой компании в Gmail">
+                🔍 Gmail
+              </button>
+            </div>
           </div>
         </div>
 
         <div>
           <label class="block text-xs text-slate-300 mb-1 font-medium" data-i18n="modal_company_reason_label">
-            Причина отказа компании или детали приглашения на интервью:
+            💬 Фидбек компании / детали этапа / причина отказа:
           </label>
           <div class="flex flex-wrap gap-1.5 mb-2">
+            <button type="button" onclick="setCompanyStageReasonPreset('Приглашение пройти AI-интервью с ассистентом')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-violet-300 border border-slate-700 text-[11px]">
+              🤖 AI-интервью
+            </button>
+            <button type="button" onclick="setCompanyStageReasonPreset('Приглашение на HR-скрининг / интро-колл')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px]">
+              📞 HR-скрининг
+            </button>
+            <button type="button" onclick="setCompanyStageReasonPreset('Назначено техническое интервью')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 text-[11px]">
+              🛠 Тех-интервью
+            </button>
+            <button type="button" onclick="setCompanyStageReasonPreset('Получено тестовое задание')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[11px]">
+              💻 Тестовое
+            </button>
             <button type="button" onclick="setCompanyStageReasonPreset('Выбрали других кандидатов на этапе скрининга резюме')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]">
-              Другие кандидаты (CV screen)
+              Отказ (CV screen)
             </button>
             <button type="button" onclick="setCompanyStageReasonPreset('Не подошла локация / часовой пояс / налоговое резидентство')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]">
               Локация / ВНЖ
@@ -1125,34 +1295,161 @@
             <button type="button" onclick="setCompanyStageReasonPreset('Позиция закрыта или заморожена')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px]">
               Вакансия закрыта
             </button>
-            <button type="button" onclick="setCompanyStageReasonPreset('Приглашение на HR-скрининг / интро-колл')" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-[11px]">
-              🎤 Приглашение на HR-колл
-            </button>
           </div>
-          <textarea id="modalCompanyStageReasonInput" rows="3" placeholder="Например: Отказ — решили продолжить с кандидатами с опытом в... / Приглашение на 30-мин созвон"
-            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-indigo-500"></textarea>
+          <textarea id="modalCompanyStageReasonInput" rows="2" placeholder="Фидбек после этапа, детали AI-интервью, дедлайн тестового или причина отказа..."
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"></textarea>
         </div>
 
-        <div>
-          <label class="block text-xs text-slate-300 mb-1 font-medium">
-            ✉️ Ссылка на письмо в Gmail или запись на интервью (Calendly и др.):
-          </label>
-          <div class="flex gap-2">
-            <input id="modalCompanyStageEmailUrlInput" type="text" placeholder="https://mail.google.com/mail/u/0/#search/... или https://calendly.com/..."
-              class="flex-1 px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
-            <button type="button" onclick="fillGmailSearchLinkInModal()" class="px-2.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 text-xs whitespace-nowrap" title="Сгенерировать ссылку поиска письма от этой компании в Gmail">
-              🔍 Поиск в Gmail
-            </button>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">📝 Личные заметки</label>
+            <textarea id="modalCompanyStageNotesInput" rows="3" placeholder="Какое CV отправил, что указал в анкете, впечатления, вопросы на созвон..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"></textarea>
           </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">👤 Контакт рекрутера</label>
+            <textarea id="modalCompanyStageRecruiterInput" rows="3" placeholder="Имя рекрутера, email, Telegram, LinkedIn..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500"></textarea>
+          </div>
+        </div>
+
+        <!-- Таймлайн истории этапов -->
+        <div id="modalCompanyStageHistoryWrap" class="hidden pt-2 border-t border-slate-800/80">
+          <div class="text-[11px] font-semibold text-slate-400 mb-1.5">🕒 История переходов по стадиям:</div>
+          <div id="modalCompanyStageHistoryList" class="space-y-1 text-xs text-slate-300"></div>
         </div>
       </div>
 
-      <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
         <button type="button" onclick="closeCompanyStageModal()" data-i18n="btn_cancel" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">
           Отмена
         </button>
         <button type="button" onclick="confirmCompanyStageModal()" class="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow">
-          💾 Сохранить статус
+          💾 Сохранить
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно ручного добавления отклика во вкладку Applied -->
+  <div id="manualApplicationModal" class="fixed inset-0 bg-black/75 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="card rounded-xl max-w-2xl w-full p-6 shadow-2xl border border-emerald-700/70 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-bold text-white">➕ Добавить отклик вручную</h3>
+          <p class="text-xs text-slate-400 mt-1">Для вакансий из Telegram, HeadHunter, рефералок или прямых откликов</p>
+        </div>
+        <button onclick="closeManualApplicationModal()" class="text-slate-400 hover:text-white text-lg leading-none">&times;</button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Должность (Job Title) *</label>
+            <input id="manualAppTitleInput" type="text" placeholder="Backend Engineer"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Компания (Company)</label>
+            <input id="manualAppCompanyInput" type="text" placeholder="MultiBank"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">📅 Дата отклика *</label>
+            <input id="manualAppDateInput" type="date"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Стадия (Stage) *</label>
+            <select id="manualAppStageInput"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500">
+              <option value="applied">⏳ Отправлено (Applied)</option>
+              <option value="confirmed">📩 Подтверждено / Просмотрено (Confirmed)</option>
+              <option value="ai_interview">🤖 AI-интервью (AI Interview)</option>
+              <option value="hr_interview">📞 HR-скрининг (HR Interview)</option>
+              <option value="test_task">💻 Тестовое задание (Test Task)</option>
+              <option value="tech_interview">🛠 Техническое интервью (Technical Interview)</option>
+              <option value="final_interview">🎯 Финальное интервью (Final Interview)</option>
+              <option value="offer">🎉 Оффер (Offer)</option>
+              <option value="no_response">👻 Нет ответа (No Response)</option>
+              <option value="rejected_by_company">❌ Отказ компании (Rejected)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Ссылка на вакансию (Job URL)</label>
+            <input id="manualAppUrlInput" type="text" placeholder="https://www.linkedin.com/jobs/view/..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Ссылка на форму отклика (ATS URL)</label>
+            <input id="manualAppApplyUrlInput" type="text" placeholder="https://jobs.ashbyhq.com/..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white font-mono focus:outline-none focus:border-emerald-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">💰 Запрошенная ЗП</label>
+            <input id="manualAppSalaryInput" type="text" placeholder="напр. $5500 / 20k AED"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">🏢 Формат работы</label>
+            <select id="manualAppWorkTypeInput"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500">
+              <option value="">Не указан</option>
+              <option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option>
+              <option value="onsite">Onsite</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">Источник (Source)</label>
+            <select id="manualAppSourceInput"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500">
+              <option value="linkedin">LinkedIn</option>
+              <option value="hirify">Hirify</option>
+              <option value="freehire">FreeHire</option>
+              <option value="headhunter">HeadHunter</option>
+              <option value="telegram">Telegram</option>
+              <option value="referral">Referral / Знакомые</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-slate-300 mb-1 font-medium">💬 Фидбек / детали этапа</label>
+          <textarea id="manualAppFeedbackInput" rows="2" placeholder="Ссылка на AI-интервью, детали созвона, фидбек..."
+            class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"></textarea>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">📝 Личные заметки</label>
+            <textarea id="manualAppNotesInput" rows="2" placeholder="Поставил эквивалент $5500 в местной валюте AED..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"></textarea>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1 font-medium">👤 Контакт рекрутера</label>
+            <textarea id="manualAppRecruiterInput" rows="2" placeholder="Имя рекрутера, email, Telegram..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none focus:border-emerald-500"></textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-800">
+        <button type="button" onclick="closeManualApplicationModal()" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium">
+          Отмена
+        </button>
+        <button type="button" id="btnSubmitManualApplication" onclick="submitManualApplication()" class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow">
+          ➕ Добавить в Applied
         </button>
       </div>
     </div>

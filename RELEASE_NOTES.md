@@ -1,5 +1,26 @@
 # Release Notes
 
+## v1.9.0
+**Release Date:** December 3, 2026
+
+### Features & Architecture
+- **Job Search Analytics & Funnel Dashboard (`job_filter/services/jobs_service.py`, `job_filter/api/routers/jobs.py`):**
+  - Added `GET /api/jobs/analytics?days=...` aggregating processed jobs, match/apply/response/interview/rejection rates, conversion funnel, daily timeline, per-source performance, and auto-filter rejection categories.
+- **Extended Application CRM & Manual Applications (`job_filter/db/schema.py`, `job_filter/repositories/jobs_repo.py`, `job_filter/api/schemas.py`):**
+  - Added granular application stages (`ai_interview`, `hr_interview`, `test_task`, `tech_interview`, `final_interview`, `offer`, `no_response`) and automatic stage transition history (`application_stage_history_json`).
+  - Added `POST /api/jobs/manual-application` and extended `PATCH /api/jobs/{job_id}/application-stage` with `applied_at`, `expected_salary`, `personal_notes`, `recruiter_contact`, `apply_url`, and `work_type`.
+  - Updated `@job-application-tracker` heuristics (`job_filter/llm/application_tracker.py`) to detect extended interview/offer stages and auto-generate Gmail search links.
+
+### UI & Usability
+- **Interactive Analytics Tab & Charts (`static/index.html`, `static/js/app.js`):**
+  - Added **📊 Analytics** button in the header and tabs bar with `7d` / `30d` / `90d` / `All time` period selector and full `EN / RU` localization.
+  - Added 6 clickable KPI cards, Conversion Funnel, interactive SVG Donut Chart for applied statuses (clicking a slice jumps directly to `Applied` filtered by that stage), Daily Activity bar chart (`Applications & Replies` / `Processed & Matched`), Source breakdown table, and Auto-Filter Rejection Reasons chart.
+- **Enhanced Applied Tab:**
+  - Added manual application modal, inline editing of application details/notes/salary/recruiter contact, stage history timeline, and granular interview stage filter chips.
+
+### Testing
+- Added integration tests in `tests/test_api_endpoints.py` for `/api/jobs/analytics`, manual applications, stage history tracking, and extended tracker stage normalization (98 tests passing).
+
 ## v1.8.1
 **Release Date:** December 1, 2026
 

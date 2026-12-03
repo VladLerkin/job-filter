@@ -616,5 +616,217 @@ def test_search_ui_settings_persistence(client):
     assert reloaded["freehire_facets"]["ai_archetype"] == ["agent_builder"]
 
 
+def test_manual_application_extended_stages_notes_and_timeline(client):
+    # 1. Create a manual application with notes, salary, recruiter, ATS URL, work type
+    create_res = client.post(
+        "/api/jobs/manual-application",
+        json={
+            "title": "Backend Engineer",
+            "company": "MultiBank",
+            "applied_at": "2026-03-25",
+            "application_stage": "confirmed",
+            "url": "https://www.linkedin.com/jobs/view/4389731952/",
+            "apply_url": "https://jobs.ashbyhq.com/mexdigital/f1e71e25",
+            "site": "linkedin",
+            "work_type": "remote",
+            "expected_salary": "$5500 (20k AED)",
+            "company_reject_reason": "Апплаился напрямую через Ashby",
+            "personal_notes": "Поставил эквивалент $5500 в местной валюте AED",
+            "recruiter_contact": "Anna HR, anna@multibank.example",
+        },
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    job_id = created["job_id"]
+    assert job_id.startswith("manual-")
+    assert created["user_status"] == "applied"
+    assert created["application_stage"] == "confirmed"
+    assert created["expected_salary"] == "$5500 (20k AED)"
+    assert created["personal_notes"] == "Поставил эквивалент $5500 в местной валюте AED"
+    assert created["recruiter_contact"] == "Anna HR, anna@multibank.example"
+    assert created["apply_url"] == "https://jobs.ashbyhq.com/mexdigital/f1e71e25"
+    assert len(created["application_stage_history"]) == 1
+    assert created["application_stage_history"][0]["stage"] == "confirmed"
+
+    # 2. Quick-move stage to ai_interview WITHOUT sending notes/salary -> must preserve them!
+    ai_res = client.patch(
+        f"/api/jobs/{job_id}/application-stage",
+        json={"application_stage": "ai_interview"},
+    )
+    assert ai_res.status_code == 200
+    ai_data = ai_res.json()
+    assert ai_data["application_stage"] == "ai_interview"
+    assert ai_data["expected_salary"] == "$5500 (20k AED)"
+    assert ai_data["personal_notes"] == "Поставил эквивалент $5500 в местной валюте AED"
+    assert ai_data["recruiter_contact"] == "Anna HR, anna@multibank.example"
+    assert ai_data["apply_url"] == "https://jobs.ashbyhq.com/mexdigital/f1e71e25"
+    assert [h["stage"] for h in ai_data["application_stage_history"]] == ["confirmed", "ai_interview"]
+
+    # 3. Move to tech_interview with updated feedback & notes, then to offer
+    tech_res = client.patch(
+        f"/api/jobs/{job_id}/application-stage",
+        json={
+            "application_stage": "tech_interview",
+            "company_reject_reason": "Пройдено AI-интервью, назначен техсобес на четверг",
+            "personal_notes": "Повторить системный дизайн и Python asyncio",
+        },
+    )
+    assert tech_res.status_code == 200
+    tech_data = tech_res.json()
+    assert tech_data["application_stage"] == "tech_interview"
+    assert tech_data["personal_notes"] == "Повторить системный дизайн и Python asyncio"
+    assert [h["stage"] for h in tech_data["application_stage_history"]] == [
+        "confirmed",
+        "ai_interview",
+        "tech_interview",
+    ]
+
+    # 4. Verify tab=applied returns the job with deserialized history and accurate stats
+    list_res = client.get("/api/jobs?tab=applied")
+    assert list_res.status_code == 200
+    list_data = list_res.json()
+    assert list_data["stats"]["applied_interview"] >= 1
+    found = next(j for j in list_data["jobs"] if j["job_id"] == job_id)
+    assert found["application_stage"] == "tech_interview"
+    assert len(found["application_stage_history"]) == 3
+
+
+def test_tracker_normalize_and_heuristic_extended_stages():
+    from job_filter.llm.application_tracker import normalize_stage, parse_tracker_report_heuristic
+
+    assert normalize_stage("AI Interview") == "ai_interview"
+    assert normalize_stage("Приглашение на AI-интервью") == "ai_interview"
+    assert normalize_stage("HR Screening") == "hr_interview"
+    assert normalize_stage("Test Task") == "test_task"
+    assert normalize_stage("Technical Interview") == "tech_interview"
+    assert normalize_stage("Final Interview") == "final_interview"
+    assert normalize_stage("Job Offer") == "offer"
+    assert normalize_stage("No Response") == "no_response"
+
+    applied_jobs = [
+        {"job_id": "j1", "company": "AcmeAI", "title": "AI Engineer"},
+        {"job_id": "j2", "company": "BetaSystems", "title": "Backend Engineer"},
+        {"job_id": "j3", "company": "GammaTech", "title": "Staff Engineer"},
+    ]
+    report = (
+        "- AcmeAI — Приглашение пройти AI-интервью на HireVue https://hirevue.example/123\n"
+        "- BetaSystems — Назначено техническое интервью с тимлидом\n"
+        "- GammaTech — Получен оффер!\n"
+    )
+    parsed = parse_tracker_report_heuristic(report, applied_jobs)
+    by_id = {u["job_id"]: u for u in parsed["updates"]}
+    assert by_id["j1"]["stage"] == "ai_interview"
+    assert by_id["j1"]["email_url"] == "https://hirevue.example/123"
+    assert by_id["j2"]["stage"] == "tech_interview"
+    assert by_id["j3"]["stage"] == "offer"
+
+
+def test_jobs_analytics_endpoint(client):
+    from datetime import datetime, timedelta, timezone
+    from job_filter.db.connection import connect
+    from job_filter.repositories import jobs_repo
+
+    now = datetime.now(timezone.utc)
+    today_iso = now.isoformat()
+    old_iso = (now - timedelta(days=45)).isoformat()
+
+    conn = connect()
+    try:
+        jobs_repo.replace_job(conn, {
+            "job_id": "an-1",
+            "site": "linkedin",
+            "title": "Senior AI Engineer",
+            "company": "Alpha",
+            "matched": 1,
+            "score": 82,
+            "user_status": "applied",
+            "application_stage": "confirmed",
+            "processed_at": today_iso,
+            "applied_at": today_iso,
+            "application_updated_at": today_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "an-2",
+            "site": "hirify",
+            "title": "Staff Backend",
+            "company": "Beta",
+            "matched": 1,
+            "score": 78,
+            "user_status": "applied",
+            "application_stage": "rejected_by_company",
+            "processed_at": today_iso,
+            "applied_at": today_iso,
+            "application_updated_at": today_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "an-3",
+            "site": "freehire",
+            "title": "AI Agent Lead",
+            "company": "Gamma",
+            "matched": 1,
+            "score": 88,
+            "user_status": "applied",
+            "application_stage": "ai_interview",
+            "processed_at": today_iso,
+            "applied_at": today_iso,
+            "application_updated_at": today_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "an-4",
+            "site": "linkedin",
+            "title": "US Only Dev",
+            "company": "Delta",
+            "matched": 0,
+            "score": 40,
+            "reject_reason": "us_only_lock",
+            "user_status": "new",
+            "processed_at": old_iso,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "an-5",
+            "site": "linkedin",
+            "title": "Waiting Role",
+            "company": "Epsilon",
+            "matched": 1,
+            "score": 75,
+            "user_status": "applied",
+            "application_stage": "applied",
+            "processed_at": old_iso,
+            "applied_at": old_iso,
+        })
+        conn.commit()
+    finally:
+        conn.close()
+
+    # All time (days=0)
+    res_all = client.get("/api/jobs/analytics?days=0")
+    assert res_all.status_code == 200
+    data = res_all.json()
+    s = data["summary"]
+    assert s["total_processed"] == 5
+    assert s["applied_total"] == 4
+    assert s["applied_confirmed"] == 1
+    assert s["applied_interview"] == 1
+    assert s["applied_rejected"] == 1
+    assert s["applied_waiting"] == 1
+    assert s["applied_with_response"] == 3
+    assert s["rejected_auto"] == 1
+    assert data["rates"]["response_rate"] == 75.0
+    assert data["application_stages"]["ai_interview"] == 1
+    assert any(r["category"] == "location" and r["count"] == 1 for r in data["auto_reject_reasons"])
+    assert len(data["by_source"]) == 3
+
+    # Last 7 days (excludes old_iso jobs)
+    res_7d = client.get("/api/jobs/analytics?days=7")
+    assert res_7d.status_code == 200
+    d7 = res_7d.json()
+    assert d7["summary"]["total_processed"] == 3
+    assert d7["summary"]["applied_total"] == 3
+    assert d7["summary"]["applied_waiting"] == 0
+    assert len(d7["timeline"]) == 7
+
+
+
+
 
 

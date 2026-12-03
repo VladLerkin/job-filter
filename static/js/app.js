@@ -30,6 +30,22 @@
         tab_blacklist_text: "Blacklist",
         tab_skills_text: "Skills & Scoring",
         tab_candidate: "👤 Profile & CV",
+        tab_analytics: "📊 Analytics",
+        analytics_title: "📊 Job Search Analytics & Funnel",
+        analytics_desc: "Processed vacancies, applications, confirmations, interviews, offers, and rejections over time.",
+        period_7d: "7d",
+        period_30d: "30d",
+        period_90d: "90d",
+        period_all: "All time",
+        btn_refresh: "🔄 Refresh",
+        analytics_funnel_title: "🎯 Conversion Funnel",
+        analytics_stages_title: "🍩 Applied Status Breakdown",
+        analytics_click_hint: "Click a status to filter Applied",
+        analytics_timeline_title: "📈 Daily Activity",
+        timeline_mode_applied: "Applications & Replies",
+        timeline_mode_processed: "Processed & Matched",
+        analytics_sources_title: "🌐 Performance by Source",
+        analytics_rejects_title: "🛡️ Auto-Filter Rejection Reasons",
         btn_rescore_all: "🔄 Rescore Jobs",
         total_in_db: "Total in DB:",
         blacklist_title: "💩 Job Boards & ATS Blacklist",
@@ -236,6 +252,22 @@
         tab_blacklist_text: "Чёрный список",
         tab_skills_text: "Навыки и Скоринг",
         tab_candidate: "👤 Профиль и CV",
+        tab_analytics: "📊 Аналитика",
+        analytics_title: "📊 Аналитика и воронка поиска работы",
+        analytics_desc: "Обработанные вакансии, отклики, подтверждения, интервью, офферы и отказы по дням и источникам.",
+        period_7d: "7д",
+        period_30d: "30д",
+        period_90d: "90д",
+        period_all: "Всё время",
+        btn_refresh: "🔄 Обновить",
+        analytics_funnel_title: "🎯 Воронка конверсии",
+        analytics_stages_title: "🍩 Статусы откликов",
+        analytics_click_hint: "Нажмите на статус для фильтрации",
+        analytics_timeline_title: "📈 Динамика по дням",
+        timeline_mode_applied: "Отклики и ответы",
+        timeline_mode_processed: "Обработанные вакансии",
+        analytics_sources_title: "🌐 Статистика по источникам",
+        analytics_rejects_title: "🛡️ Причины авто-отсева",
         btn_rescore_all: "🔄 Пересчитать скоринг",
         total_in_db: "Всего в БД:",
         blacklist_title: "💩 Чёрный список джоб-бордов и ATS",
@@ -480,7 +512,9 @@
 
       if (currentTab === 'skills' && typeof renderSkillsMatrix === 'function' && cachedSkillsMatrix && cachedSkillsMatrix.categories) {
         renderSkillsMatrix(cachedSkillsMatrix);
-      } else if (currentTab !== 'candidate' && currentTab !== 'blacklist') {
+      } else if (currentTab === 'analytics' && typeof renderAnalytics === 'function' && cachedAnalyticsData) {
+        renderAnalytics(cachedAnalyticsData);
+      } else if (currentTab !== 'candidate' && currentTab !== 'blacklist' && currentTab !== 'analytics') {
         if (typeof renderJobsList === 'function' && cachedJobs && cachedJobs.length > 0) {
           renderJobsList();
         }
@@ -1091,6 +1125,10 @@
       if (candBtn) {
         candBtn.textContent = t('tab_candidate');
       }
+      const analyticsBtn = document.querySelector('.tab-btn[data-tab="analytics"]');
+      if (analyticsBtn) {
+        analyticsBtn.textContent = t('tab_analytics');
+      }
     }
 
     function copySnippet(key) {
@@ -1103,6 +1141,8 @@
       document.querySelectorAll('.tab-btn').forEach(btn => {
         if (btn.dataset.tab === tab) {
           btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 text-white';
+        } else if (btn.dataset.tab === 'analytics') {
+          btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-950/60 text-cyan-300 hover:bg-cyan-900/60 border border-cyan-800/60';
         } else if (btn.dataset.tab === 'blacklist') {
           btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-red-950/60 text-red-300 hover:bg-red-900/60 border border-red-800/60';
         } else if (btn.dataset.tab === 'skills') {
@@ -1112,6 +1152,7 @@
         }
       });
 
+      const analyticsSec = document.getElementById('analyticsSection');
       const candSec = document.getElementById('candidateSection');
       const blackSec = document.getElementById('blacklistSection');
       const skillsSec = document.getElementById('skillsSection');
@@ -1137,25 +1178,36 @@
           appliedCompanyReasonFilter = null;
         }
       }
-      if (tab === 'candidate') {
+      if (tab === 'analytics') {
+        if (analyticsSec) analyticsSec.classList.remove('hidden');
+        candSec.classList.add('hidden');
+        blackSec.classList.add('hidden');
+        skillsSec.classList.add('hidden');
+        jobsSec.classList.add('hidden');
+        loadAnalytics();
+      } else if (tab === 'candidate') {
+        if (analyticsSec) analyticsSec.classList.add('hidden');
         candSec.classList.remove('hidden');
         blackSec.classList.add('hidden');
         skillsSec.classList.add('hidden');
         jobsSec.classList.add('hidden');
         loadCandidateProfile();
       } else if (tab === 'blacklist') {
+        if (analyticsSec) analyticsSec.classList.add('hidden');
         candSec.classList.add('hidden');
         blackSec.classList.remove('hidden');
         skillsSec.classList.add('hidden');
         jobsSec.classList.add('hidden');
         loadBlacklistPanel();
       } else if (tab === 'skills') {
+        if (analyticsSec) analyticsSec.classList.add('hidden');
         candSec.classList.add('hidden');
         blackSec.classList.add('hidden');
         skillsSec.classList.remove('hidden');
         jobsSec.classList.add('hidden');
         loadSkillsMatrix();
       } else {
+        if (analyticsSec) analyticsSec.classList.add('hidden');
         candSec.classList.add('hidden');
         blackSec.classList.add('hidden');
         skillsSec.classList.add('hidden');
@@ -1918,49 +1970,86 @@
 
           ${job.user_status === 'applied' ? (() => {
             const st = job.application_stage || 'applied';
+            const meta = getAppStageMeta(st);
             const rsn = job.company_reject_reason || '';
+            const notes = job.personal_notes || '';
+            const expSalary = job.expected_salary || '';
+            const recruiter = job.recruiter_contact || '';
+            const appliedDateStr = formatShortDate(job.applied_at || job.application_updated_at);
+            const daysAgo = formatDaysAgoLabel(job.applied_at || job.application_updated_at);
             const compName = (job.company || '').trim();
             const fallbackGmailUrl = (compName && compName.toLowerCase() !== 'unknown' && compName.toLowerCase() !== 'confidential')
               ? `https://mail.google.com/mail/u/0/#search/${encodeURIComponent('"' + compName + '"')}`
               : '';
-            const emailUrl = job.application_email_url || (st === 'interview' ? fallbackGmailUrl : '');
-            let boxClass = 'bg-slate-900/80 border-slate-700/80 text-slate-300';
-            let badgeHtml = `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-semibold">⏳ ${currentLang === 'ru' ? 'Отправлено • Ждём ответа' : 'Sent • Waiting for reply'}</span>`;
-            if (st === 'confirmed') {
-              boxClass = 'bg-sky-950/40 border-sky-700/60 text-sky-200';
-              badgeHtml = `<span class="px-2.5 py-0.5 rounded bg-sky-900/80 text-sky-200 border border-sky-600 font-semibold">📩 ${currentLang === 'ru' ? 'Подтверждение получено' : 'Confirmation received'}</span>`;
-            } else if (st === 'interview') {
-              boxClass = 'bg-emerald-950/50 border-emerald-600/80 text-emerald-200';
-              badgeHtml = `<span class="px-2.5 py-0.5 rounded bg-emerald-800/90 text-white border border-emerald-500 font-bold shadow">🎤 ${currentLang === 'ru' ? 'HR-скрининг / Интервью!' : 'HR Screening / Interview!'}</span>`;
-            } else if (st === 'rejected_by_company') {
-              boxClass = 'bg-rose-950/45 border-rose-700/70 text-rose-200';
-              badgeHtml = `<span class="px-2.5 py-0.5 rounded bg-rose-900/80 text-rose-200 border border-rose-600 font-semibold">❌ ${currentLang === 'ru' ? 'Отказ от компании' : 'Rejected by company'}</span>`;
-            }
+            const emailUrl = job.application_email_url || (ACTIVE_INTERVIEW_STAGE_SET.has(st) || st === 'offer' ? fallbackGmailUrl : '');
+            const history = Array.isArray(job.application_stage_history) ? job.application_stage_history : [];
+            const timelineHtml = history.length > 0 ? history.map((h, idx) => {
+              const hm = getAppStageMeta(h.stage);
+              const dt = formatShortDate(h.at);
+              return `<span class="inline-flex items-center gap-1 ${idx === history.length - 1 ? 'text-white font-semibold' : 'text-slate-400'}">${dt ? `<span class="font-mono text-[10px] opacity-75">${escapeHtml(dt)}</span>` : ''}<span>${hm.icon} ${escapeHtml(hm.shortLabel)}</span></span>`;
+            }).join('<span class="text-slate-600 mx-1">→</span>') : '';
+
+            const stageOptions = APP_STAGE_ORDER.map(key => {
+              const m = getAppStageMeta(key);
+              const selected = (st === key || (st === 'interview' && key === 'hr_interview')) ? 'selected' : '';
+              return `<option value="${key}" ${selected}>${m.icon} ${escapeHtml(m.label)}</option>`;
+            }).join('');
+
             return `
-              <div class="mt-3 text-xs ${boxClass} border rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  ${badgeHtml}
-                  ${rsn ? `<span class="text-xs font-medium">${st === 'rejected_by_company' ? `<strong>${currentLang === 'ru' ? 'Причина:' : 'Reason:'}</strong> ` : ''}${escapeHtml(rsn)}</span>` : ''}
-                  ${emailUrl ? `
-                    <a href="${escapeHtml(emailUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shadow transition">
-                      ✉️ ${currentLang === 'ru' ? 'Открыть письмо ↗' : 'Open Email ↗'}
-                    </a>
-                  ` : ''}
+              <div class="mt-3 text-xs ${meta.boxClass} border rounded-lg px-3.5 py-2.5 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded border font-semibold ${meta.badgeClass}">${meta.icon} ${escapeHtml(meta.label)}</span>
+                    ${appliedDateStr ? `<span class="text-[11px] text-slate-400 font-mono" title="${currentLang === 'ru' ? 'Дата отклика' : 'Date Applied'}">📅 ${escapeHtml(appliedDateStr)}${daysAgo ? ` (${escapeHtml(daysAgo)})` : ''}</span>` : ''}
+                    ${expSalary ? `<span class="px-2 py-0.5 rounded bg-slate-900/90 border border-amber-700/50 text-amber-200 text-[11px]" title="${currentLang === 'ru' ? 'Запрошенная ЗП' : 'Expected Salary'}">💰 ${escapeHtml(expSalary)}</span>` : ''}
+                    ${job.work_type ? `<span class="px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-slate-300 text-[11px] uppercase">${escapeHtml(job.work_type)}</span>` : ''}
+                    ${emailUrl ? `
+                      <a href="${escapeHtml(emailUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-emerald-700 hover:bg-emerald-600 text-white font-semibold shadow transition">
+                        ✉️ ${currentLang === 'ru' ? 'Письмо / Интервью ↗' : 'Email / Interview ↗'}
+                      </a>
+                    ` : ''}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <select onchange="quickSetCompanyStage('${escapeJsArg(job.job_id)}', this.value)"
+                      class="px-2 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 text-[11px] focus:outline-none focus:border-indigo-500 cursor-pointer"
+                      title="${currentLang === 'ru' ? 'Быстро сменить стадию воронки' : 'Quickly switch application stage'}">
+                      ${stageOptions}
+                    </select>
+                    <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}')" class="px-2.5 py-1 rounded bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-700/70 text-[11px] font-medium transition" title="${currentLang === 'ru' ? 'Редактировать карточку отклика, заметки, ЗП и рекрутера' : 'Edit application details, notes, salary, recruiter'}">
+                      📝 ${currentLang === 'ru' ? 'Заметки / Детали' : 'Notes / Details'}
+                    </button>
+                  </div>
                 </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <button onclick="quickSetCompanyStage('${escapeJsArg(job.job_id)}', 'confirmed')" class="px-2 py-1 rounded ${st === 'confirmed' ? 'bg-sky-700 text-white font-semibold' : 'bg-slate-800 hover:bg-slate-700 text-sky-300'} border border-sky-800/60 text-[11px] transition" title="${currentLang === 'ru' ? 'Отметить получение подтверждения' : 'Mark confirmation received'}">
-                    📩 ${currentLang === 'ru' ? 'Подтверждено' : 'Confirmed'}
-                  </button>
-                  <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}', '${escapeJsArg(job.company)}', '${escapeJsArg(job.title)}', 'interview', '${escapeJsArg(rsn)}', '${escapeJsArg(job.application_email_url || '')}')" class="px-2 py-1 rounded ${st === 'interview' ? 'bg-emerald-700 text-white font-semibold' : 'bg-slate-800 hover:bg-slate-700 text-emerald-300'} border border-emerald-800/60 text-[11px] transition" title="${currentLang === 'ru' ? 'Отметить приглашение на HR-скрининг или интервью' : 'Mark HR screening / interview invite'}">
-                    🎤 ${currentLang === 'ru' ? 'Интервью' : 'Interview'}
-                  </button>
-                  <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}', '${escapeJsArg(job.company)}', '${escapeJsArg(job.title)}', 'rejected_by_company', '${escapeJsArg(rsn)}', '${escapeJsArg(job.application_email_url || '')}')" class="px-2 py-1 rounded ${st === 'rejected_by_company' ? 'bg-rose-700 text-white font-semibold' : 'bg-slate-800 hover:bg-slate-700 text-rose-300'} border border-rose-800/60 text-[11px] transition" title="${currentLang === 'ru' ? 'Отметить отказ от компании и указать причину' : 'Mark company rejection & reason'}">
-                    ❌ ${currentLang === 'ru' ? 'Отказ компании' : 'Rejected'}
-                  </button>
-                  <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}', '${escapeJsArg(job.company)}', '${escapeJsArg(job.title)}', '${escapeJsArg(st)}', '${escapeJsArg(rsn)}', '${escapeJsArg(job.application_email_url || '')}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-[11px] transition" title="${currentLang === 'ru' ? 'Изменить статус / комментарий / ссылку на письмо' : 'Edit status / note / email link'}">
-                    ✏️
-                  </button>
-                </div>
+
+                ${(rsn || notes || recruiter) ? `
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-800/60 text-[11px]">
+                    ${rsn ? `
+                      <div class="bg-slate-950/60 rounded px-2.5 py-1.5 border border-slate-800/70">
+                        <span class="text-slate-400 font-semibold">${st === 'rejected_by_company' ? (currentLang === 'ru' ? '❌ Причина отказа:' : '❌ Rejection reason:') : (currentLang === 'ru' ? '💬 Фидбек / этап:' : '💬 Feedback / stage:')}</span>
+                        <div class="text-slate-200 mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(rsn)}</div>
+                      </div>
+                    ` : ''}
+                    ${notes ? `
+                      <div class="bg-slate-950/60 rounded px-2.5 py-1.5 border border-slate-800/70">
+                        <span class="text-slate-400 font-semibold">📝 ${currentLang === 'ru' ? 'Личные заметки:' : 'Personal notes:'}</span>
+                        <div class="text-slate-200 mt-0.5 whitespace-pre-wrap break-words">${escapeHtml(notes)}</div>
+                      </div>
+                    ` : ''}
+                    ${recruiter ? `
+                      <div class="bg-slate-950/60 rounded px-2.5 py-1.5 border border-slate-800/70 ${(!rsn || !notes) ? '' : 'sm:col-span-2'}">
+                        <span class="text-slate-400 font-semibold">👤 ${currentLang === 'ru' ? 'Рекрутер:' : 'Recruiter:'}</span>
+                        <span class="text-slate-200 ml-1 whitespace-pre-wrap break-words">${escapeHtml(recruiter)}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+                ` : ''}
+
+                ${timelineHtml ? `
+                  <div class="flex flex-wrap items-center gap-0.5 pt-1 border-t border-slate-800/50 text-[11px]">
+                    <span class="text-slate-500 mr-1.5">🕒</span>
+                    ${timelineHtml}
+                  </div>
+                ` : ''}
               </div>
             `;
           })() : ''}
@@ -2230,6 +2319,143 @@
       renderJobsList();
     }
 
+    const ACTIVE_INTERVIEW_STAGE_SET = new Set([
+      'ai_interview',
+      'hr_interview',
+      'interview',
+      'test_task',
+      'tech_interview',
+      'final_interview',
+    ]);
+
+    const APP_STAGE_ORDER = [
+      'applied',
+      'confirmed',
+      'ai_interview',
+      'hr_interview',
+      'test_task',
+      'tech_interview',
+      'final_interview',
+      'offer',
+      'no_response',
+      'rejected_by_company',
+    ];
+
+    function getAppStageMeta(stage) {
+      const ru = currentLang === 'ru';
+      const map = {
+        applied: {
+          icon: '⏳',
+          label: ru ? 'Отправлено • Ждём' : 'Applied • Waiting',
+          shortLabel: ru ? 'Отправлено' : 'Applied',
+          boxClass: 'bg-slate-900/80 border-slate-700/80 text-slate-300',
+          badgeClass: 'bg-slate-800 text-slate-300 border-slate-700',
+          modalActive: 'border-indigo-500 bg-indigo-950/80 text-white font-semibold',
+        },
+        confirmed: {
+          icon: '📩',
+          label: ru ? 'Подтверждено / Просмотрено' : 'Confirmed / Viewed',
+          shortLabel: ru ? 'Подтверждено' : 'Confirmed',
+          boxClass: 'bg-sky-950/35 border-sky-700/60 text-sky-200',
+          badgeClass: 'bg-sky-900/80 text-sky-200 border-sky-600',
+          modalActive: 'border-sky-500 bg-sky-950/80 text-sky-200 font-semibold',
+        },
+        ai_interview: {
+          icon: '🤖',
+          label: ru ? 'AI-интервью' : 'AI Interview',
+          shortLabel: 'AI-интервью',
+          boxClass: 'bg-violet-950/45 border-violet-600/70 text-violet-200',
+          badgeClass: 'bg-violet-800/90 text-white border-violet-500 shadow',
+          modalActive: 'border-violet-500 bg-violet-950/80 text-violet-200 font-semibold',
+        },
+        hr_interview: {
+          icon: '📞',
+          label: ru ? 'HR-скрининг' : 'HR Interview',
+          shortLabel: 'HR',
+          boxClass: 'bg-emerald-950/45 border-emerald-600/70 text-emerald-200',
+          badgeClass: 'bg-emerald-800/90 text-white border-emerald-500 shadow',
+          modalActive: 'border-emerald-500 bg-emerald-950/80 text-emerald-200 font-semibold',
+        },
+        interview: {
+          icon: '🎤',
+          label: ru ? 'Интервью' : 'Interview',
+          shortLabel: ru ? 'Интервью' : 'Interview',
+          boxClass: 'bg-emerald-950/45 border-emerald-600/70 text-emerald-200',
+          badgeClass: 'bg-emerald-800/90 text-white border-emerald-500 shadow',
+          modalActive: 'border-emerald-500 bg-emerald-950/80 text-emerald-200 font-semibold',
+        },
+        test_task: {
+          icon: '💻',
+          label: ru ? 'Тестовое задание' : 'Test Task',
+          shortLabel: ru ? 'Тестовое' : 'Test Task',
+          boxClass: 'bg-amber-950/40 border-amber-600/70 text-amber-200',
+          badgeClass: 'bg-amber-800/90 text-white border-amber-500 shadow',
+          modalActive: 'border-amber-500 bg-amber-950/80 text-amber-200 font-semibold',
+        },
+        tech_interview: {
+          icon: '🛠',
+          label: ru ? 'Техническое интервью' : 'Technical Interview',
+          shortLabel: ru ? 'Техническое' : 'Tech',
+          boxClass: 'bg-cyan-950/45 border-cyan-600/70 text-cyan-200',
+          badgeClass: 'bg-cyan-800/90 text-white border-cyan-500 shadow',
+          modalActive: 'border-cyan-500 bg-cyan-950/80 text-cyan-200 font-semibold',
+        },
+        final_interview: {
+          icon: '🎯',
+          label: ru ? 'Финальное интервью' : 'Final Interview',
+          shortLabel: ru ? 'Финал' : 'Final',
+          boxClass: 'bg-teal-950/50 border-teal-500/80 text-teal-200',
+          badgeClass: 'bg-teal-700 text-white border-teal-400 shadow',
+          modalActive: 'border-teal-400 bg-teal-950/80 text-teal-200 font-semibold',
+        },
+        offer: {
+          icon: '🎉',
+          label: ru ? 'Оффер!' : 'Offer!',
+          shortLabel: ru ? 'Оффер' : 'Offer',
+          boxClass: 'bg-amber-900/35 border-amber-400/80 text-amber-100',
+          badgeClass: 'bg-amber-600 text-white border-amber-300 shadow font-bold',
+          modalActive: 'border-amber-400 bg-amber-900/80 text-amber-100 font-semibold',
+        },
+        no_response: {
+          icon: '👻',
+          label: ru ? 'Нет ответа' : 'No Response',
+          shortLabel: ru ? 'Нет ответа' : 'No Response',
+          boxClass: 'bg-slate-900/60 border-slate-700/60 text-slate-400',
+          badgeClass: 'bg-slate-800 text-slate-400 border-slate-700',
+          modalActive: 'border-slate-500 bg-slate-800 text-slate-200 font-semibold',
+        },
+        rejected_by_company: {
+          icon: '❌',
+          label: ru ? 'Отказ компании' : 'Rejected',
+          shortLabel: ru ? 'Отказ' : 'Rejected',
+          boxClass: 'bg-rose-950/45 border-rose-700/70 text-rose-200',
+          badgeClass: 'bg-rose-900/80 text-rose-200 border-rose-600',
+          modalActive: 'border-rose-500 bg-rose-950/80 text-rose-200 font-semibold',
+        },
+      };
+      return map[stage] || map.applied;
+    }
+
+    function formatShortDate(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr.length === 10 ? isoStr + 'T00:00:00' : isoStr);
+      if (isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = d.getFullYear();
+      return `${dd}.${mm}.${yyyy}`;
+    }
+
+    function formatDaysAgoLabel(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr.length === 10 ? isoStr + 'T00:00:00' : isoStr);
+      if (isNaN(d.getTime())) return '';
+      const diffDays = Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
+      if (diffDays <= 0) return currentLang === 'ru' ? 'сегодня' : 'today';
+      if (diffDays === 1) return currentLang === 'ru' ? '1 дн. назад' : '1d ago';
+      return currentLang === 'ru' ? `${diffDays} дн. назад` : `${diffDays}d ago`;
+    }
+
     function renderAppliedTrackerBar() {
       const bar = document.getElementById('appliedTrackerBar');
       if (!bar) return;
@@ -2237,7 +2463,9 @@
       const allJobs = cachedJobs || [];
       const waitingJobs = allJobs.filter(j => (j.application_stage || 'applied') === 'applied');
       const confirmedJobs = allJobs.filter(j => j.application_stage === 'confirmed');
-      const interviewJobs = allJobs.filter(j => j.application_stage === 'interview');
+      const interviewJobs = allJobs.filter(j => ACTIVE_INTERVIEW_STAGE_SET.has(j.application_stage));
+      const offerJobs = allJobs.filter(j => j.application_stage === 'offer');
+      const noResponseJobs = allJobs.filter(j => j.application_stage === 'no_response');
       const rejectedJobs = allJobs.filter(j => j.application_stage === 'rejected_by_company');
 
       const setCnt = (id, val) => {
@@ -2248,20 +2476,63 @@
       setCnt('cntAppliedWaiting', waitingJobs.length);
       setCnt('cntAppliedConfirmed', confirmedJobs.length);
       setCnt('cntAppliedInterview', interviewJobs.length);
+      setCnt('cntAppliedOffer', offerJobs.length);
+      setCnt('cntAppliedNoResponse', noResponseJobs.length);
       setCnt('cntAppliedRejected', rejectedJobs.length);
 
+      const isInterviewGroupActive = appliedStageFilter === 'active_interviews' || ACTIVE_INTERVIEW_STAGE_SET.has(appliedStageFilter);
       const btnMap = {
-        all: { id: 'btnAppliedStageAll', active: 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow', inactive: 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700' },
-        applied: { id: 'btnAppliedStageWaiting', active: 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-600 text-white shadow', inactive: 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700' },
-        confirmed: { id: 'btnAppliedStageConfirmed', active: 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-600 text-white shadow', inactive: 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-sky-300 hover:bg-slate-700' },
-        interview: { id: 'btnAppliedStageInterview', active: 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-emerald-600 text-white shadow', inactive: 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-emerald-300 hover:bg-slate-700' },
-        rejected_by_company: { id: 'btnAppliedStageRejected', active: 'px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-rose-600 text-white shadow', inactive: 'px-3 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-rose-300 hover:bg-slate-700' },
+        all: { id: 'btnAppliedStageAll', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-indigo-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700' },
+        applied: { id: 'btnAppliedStageWaiting', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-300 hover:bg-slate-700' },
+        confirmed: { id: 'btnAppliedStageConfirmed', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-sky-300 hover:bg-slate-700' },
+        active_interviews: { id: 'btnAppliedStageInterview', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-emerald-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-emerald-300 hover:bg-slate-700' },
+        offer: { id: 'btnAppliedStageOffer', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-amber-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-amber-300 hover:bg-slate-700' },
+        no_response: { id: 'btnAppliedStageNoResponse', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-400 hover:bg-slate-700' },
+        rejected_by_company: { id: 'btnAppliedStageRejected', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-rose-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-rose-300 hover:bg-slate-700' },
       };
 
       Object.entries(btnMap).forEach(([stageKey, cfg]) => {
         const el = document.getElementById(cfg.id);
-        if (el) el.className = (appliedStageFilter === stageKey) ? cfg.active : cfg.inactive;
+        const isActive = (stageKey === 'active_interviews') ? isInterviewGroupActive : (appliedStageFilter === stageKey);
+        if (el) el.className = isActive ? cfg.active : cfg.inactive;
       });
+
+      // Подфильтры по этапам интервью
+      const subWrap = document.getElementById('appliedInterviewSubStagesWrap');
+      const subChips = document.getElementById('appliedInterviewSubStagesChips');
+      if (subWrap && subChips) {
+        if (interviewJobs.length > 0 && (appliedStageFilter === 'all' || isInterviewGroupActive)) {
+          subWrap.classList.remove('hidden');
+          const subDefs = [
+            { key: 'ai_interview', icon: '🤖', label: currentLang === 'ru' ? 'AI-интервью' : 'AI Interview' },
+            { key: 'hr_interview', icon: '📞', label: currentLang === 'ru' ? 'HR-скрининг' : 'HR' },
+            { key: 'test_task', icon: '💻', label: currentLang === 'ru' ? 'Тестовое' : 'Test Task' },
+            { key: 'tech_interview', icon: '🛠', label: currentLang === 'ru' ? 'Техническое' : 'Tech' },
+            { key: 'final_interview', icon: '🎯', label: currentLang === 'ru' ? 'Финал' : 'Final' },
+          ];
+          const activeChip = 'px-2.5 py-1 rounded-md text-xs font-semibold bg-emerald-600 text-white shadow cursor-pointer transition';
+          const inactiveChip = 'px-2.5 py-1 rounded-md text-xs font-medium bg-slate-900 border border-slate-700 hover:border-slate-500 text-emerald-200 cursor-pointer transition';
+          let html = `
+            <span class="text-[11px] text-slate-400 mr-1">${currentLang === 'ru' ? 'Этапы интервью:' : 'Interview stages:'}</span>
+            <button onclick="setAppliedStageFilter('active_interviews')" class="${appliedStageFilter === 'active_interviews' ? activeChip : inactiveChip}">
+              ${currentLang === 'ru' ? 'Все интервью' : 'All interviews'} (${interviewJobs.length})
+            </button>
+          `;
+          subDefs.forEach(sd => {
+            const cnt = allJobs.filter(j => j.application_stage === sd.key || (sd.key === 'hr_interview' && j.application_stage === 'interview')).length;
+            if (cnt > 0 || appliedStageFilter === sd.key) {
+              html += `
+                <button onclick="setAppliedStageFilter('${sd.key}')" class="${appliedStageFilter === sd.key ? activeChip : inactiveChip}">
+                  ${sd.icon} ${sd.label} <span class="opacity-80 font-mono">(${cnt})</span>
+                </button>
+              `;
+            }
+          });
+          subChips.innerHTML = html;
+        } else {
+          subWrap.classList.add('hidden');
+        }
+      }
 
       const reasonsWrap = document.getElementById('appliedCompanyReasonsWrap');
       const reasonsChips = document.getElementById('appliedCompanyReasonsChips');
@@ -2311,7 +2582,11 @@
 
       let jobsToRender = cachedJobs || [];
       if (currentTab === 'applied') {
-        if (appliedStageFilter !== 'all') {
+        if (appliedStageFilter === 'active_interviews') {
+          jobsToRender = jobsToRender.filter(j => ACTIVE_INTERVIEW_STAGE_SET.has(j.application_stage));
+        } else if (appliedStageFilter === 'hr_interview') {
+          jobsToRender = jobsToRender.filter(j => j.application_stage === 'hr_interview' || j.application_stage === 'interview');
+        } else if (appliedStageFilter !== 'all') {
           jobsToRender = jobsToRender.filter(j => (j.application_stage || 'applied') === appliedStageFilter);
         }
         if (appliedCompanyReasonFilter) {
@@ -3147,19 +3422,19 @@
     // --- Синхронизация со скиллом @job-application-tracker и статусы ответов компаний в Applied ---
     let companyStageTarget = { job_id: null, company: null, title: null, stage: 'applied' };
 
-    async function quickSetCompanyStage(jobId, stage, reason = null, emailUrl = null) {
+    async function quickSetCompanyStage(jobId, stage, extraFields = null) {
       try {
+        const payload = { application_stage: stage };
+        if (extraFields && typeof extraFields === 'object') {
+          Object.assign(payload, extraFields);
+        }
         const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}/application-stage`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            application_stage: stage,
-            company_reject_reason: reason,
-            application_email_url: emailUrl
-          })
+          body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
-        showToast(currentLang === 'ru' ? 'Статус ответа компании обновлён ✅' : 'Company response stage updated ✅');
+        showToast(currentLang === 'ru' ? 'Статус и заметки отклика обновлены ✅' : 'Application stage & notes updated ✅');
         loadJobs();
       } catch (err) {
         showToast('Ошибка обновления статуса: ' + err.message);
@@ -3173,28 +3448,78 @@
       urlEl.value = `https://mail.google.com/mail/u/0/#search/${encodeURIComponent('"' + comp + '"')}`;
     }
 
-    function openCompanyStageModal(jobId, company, title, initialStage = 'applied', initialReason = '', initialEmailUrl = '') {
-      companyStageTarget = {
-        job_id: jobId,
-        company: company || 'Unknown',
-        title: title || jobId,
-        stage: initialStage || 'applied'
-      };
+    function openCompanyStageModal(jobId, overrideStage = null) {
+      const job = (cachedJobs || []).find(j => j.job_id === jobId) || {};
+      const company = job.company || 'Unknown';
+      const title = job.title || jobId;
+      let stage = overrideStage || job.application_stage || 'applied';
+      if (stage === 'interview') stage = 'hr_interview';
+
+      companyStageTarget = { job_id: jobId, company, title, stage };
+
       const subEl = document.getElementById('modalCompanyStageSubtitle');
-      if (subEl) subEl.textContent = `${title || jobId} @ ${company || 'Unknown'}`;
+      if (subEl) subEl.textContent = `${title} @ ${company}`;
+
+      const appliedAtEl = document.getElementById('modalCompanyStageAppliedAtInput');
+      if (appliedAtEl) {
+        const rawDate = job.applied_at || job.application_updated_at || '';
+        appliedAtEl.value = rawDate ? String(rawDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      }
+      const salaryEl = document.getElementById('modalCompanyStageSalaryInput');
+      if (salaryEl) salaryEl.value = job.expected_salary || '';
+
+      const workTypeEl = document.getElementById('modalCompanyStageWorkTypeInput');
+      if (workTypeEl) {
+        workTypeEl.value = job.work_type || (job.is_remote === 1 ? 'remote' : (job.is_remote === 0 ? 'onsite' : ''));
+      }
+
+      const applyUrlEl = document.getElementById('modalCompanyStageApplyUrlInput');
+      if (applyUrlEl) applyUrlEl.value = job.apply_url || '';
+
       const rsnEl = document.getElementById('modalCompanyStageReasonInput');
-      if (rsnEl) rsnEl.value = initialReason || '';
+      if (rsnEl) rsnEl.value = job.company_reject_reason || '';
+
+      const notesEl = document.getElementById('modalCompanyStageNotesInput');
+      if (notesEl) notesEl.value = job.personal_notes || '';
+
+      const recruiterEl = document.getElementById('modalCompanyStageRecruiterInput');
+      if (recruiterEl) recruiterEl.value = job.recruiter_contact || '';
+
       const urlEl = document.getElementById('modalCompanyStageEmailUrlInput');
       if (urlEl) {
-        if (initialEmailUrl) {
-          urlEl.value = initialEmailUrl;
-        } else if (initialStage === 'interview' && company && company !== 'Unknown') {
+        if (job.application_email_url) {
+          urlEl.value = job.application_email_url;
+        } else if (ACTIVE_INTERVIEW_STAGE_SET.has(stage) && company && company !== 'Unknown') {
           urlEl.value = `https://mail.google.com/mail/u/0/#search/${encodeURIComponent('"' + company + '"')}`;
         } else {
           urlEl.value = '';
         }
       }
-      selectCompanyStageInModal(initialStage || 'applied');
+
+      // Рендер истории переходов по стадиям
+      const histWrap = document.getElementById('modalCompanyStageHistoryWrap');
+      const histList = document.getElementById('modalCompanyStageHistoryList');
+      const history = Array.isArray(job.application_stage_history) ? job.application_stage_history : [];
+      if (histWrap && histList) {
+        if (history.length > 0) {
+          histWrap.classList.remove('hidden');
+          histList.innerHTML = history.map(h => {
+            const hm = getAppStageMeta(h.stage);
+            const dt = formatShortDate(h.at);
+            return `
+              <div class="flex items-start gap-2 text-[11px] bg-slate-950/60 px-2.5 py-1.5 rounded border border-slate-800/70">
+                <span class="font-mono text-slate-400 whitespace-nowrap">${escapeHtml(dt || '—')}</span>
+                <span class="font-semibold text-slate-200 whitespace-nowrap">${hm.icon} ${escapeHtml(hm.label)}</span>
+                ${h.note ? `<span class="text-slate-400 truncate">— ${escapeHtml(h.note)}</span>` : ''}
+              </div>
+            `;
+          }).join('');
+        } else {
+          histWrap.classList.add('hidden');
+        }
+      }
+
+      selectCompanyStageInModal(stage);
 
       const modal = document.getElementById('companyStageModal');
       if (modal) {
@@ -3213,16 +3538,12 @@
 
     function selectCompanyStageInModal(stage) {
       companyStageTarget.stage = stage;
-      const styles = {
-        applied: { active: 'border-indigo-500 bg-indigo-950/80 text-white font-semibold', inactive: 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500' },
-        confirmed: { active: 'border-sky-500 bg-sky-950/80 text-sky-200 font-semibold', inactive: 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500' },
-        interview: { active: 'border-emerald-500 bg-emerald-950/80 text-emerald-200 font-semibold', inactive: 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500' },
-        rejected_by_company: { active: 'border-rose-500 bg-rose-950/80 text-rose-200 font-semibold', inactive: 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500' },
-      };
-      Object.entries(styles).forEach(([key, cls]) => {
+      const inactiveCls = 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500';
+      APP_STAGE_ORDER.forEach(key => {
         const btn = document.getElementById('stageBtn_' + key);
         if (btn) {
-          btn.className = `px-3 py-2 rounded-lg border text-xs text-left transition ${stage === key ? cls.active : cls.inactive}`;
+          const meta = getAppStageMeta(key);
+          btn.className = `px-2.5 py-2 rounded-lg border text-xs text-left transition ${stage === key ? meta.modalActive : inactiveCls}`;
         }
       });
     }
@@ -3234,12 +3555,94 @@
 
     async function confirmCompanyStageModal() {
       if (!companyStageTarget.job_id) return;
-      const rsnEl = document.getElementById('modalCompanyStageReasonInput');
-      const urlEl = document.getElementById('modalCompanyStageEmailUrlInput');
-      const reason = rsnEl ? rsnEl.value.trim() : '';
-      const emailUrl = urlEl ? urlEl.value.trim() : '';
-      await quickSetCompanyStage(companyStageTarget.job_id, companyStageTarget.stage, reason || null, emailUrl || null);
+      const val = id => (document.getElementById(id)?.value || '').trim();
+      const extraFields = {
+        company_reject_reason: val('modalCompanyStageReasonInput') || null,
+        application_email_url: val('modalCompanyStageEmailUrlInput') || null,
+        applied_at: val('modalCompanyStageAppliedAtInput') || null,
+        expected_salary: val('modalCompanyStageSalaryInput') || null,
+        personal_notes: val('modalCompanyStageNotesInput') || null,
+        recruiter_contact: val('modalCompanyStageRecruiterInput') || null,
+        apply_url: val('modalCompanyStageApplyUrlInput') || null,
+        work_type: val('modalCompanyStageWorkTypeInput') || null,
+      };
+      await quickSetCompanyStage(companyStageTarget.job_id, companyStageTarget.stage, extraFields);
       closeCompanyStageModal();
+    }
+
+    function openManualApplicationModal() {
+      const ids = [
+        'manualAppTitleInput', 'manualAppCompanyInput', 'manualAppUrlInput',
+        'manualAppApplyUrlInput', 'manualAppSalaryInput', 'manualAppFeedbackInput',
+        'manualAppNotesInput', 'manualAppRecruiterInput'
+      ];
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      const dtEl = document.getElementById('manualAppDateInput');
+      if (dtEl) dtEl.value = new Date().toISOString().slice(0, 10);
+      const stEl = document.getElementById('manualAppStageInput');
+      if (stEl) stEl.value = 'applied';
+      const wtEl = document.getElementById('manualAppWorkTypeInput');
+      if (wtEl) wtEl.value = '';
+      const srcEl = document.getElementById('manualAppSourceInput');
+      if (srcEl) srcEl.value = 'linkedin';
+
+      const modal = document.getElementById('manualApplicationModal');
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+      const titleEl = document.getElementById('manualAppTitleInput');
+      if (titleEl) setTimeout(() => titleEl.focus(), 50);
+    }
+
+    function closeManualApplicationModal() {
+      const modal = document.getElementById('manualApplicationModal');
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    async function submitManualApplication() {
+      const val = id => (document.getElementById(id)?.value || '').trim();
+      const title = val('manualAppTitleInput');
+      if (!title) {
+        showToast(currentLang === 'ru' ? 'Укажите должность (Job Title)' : 'Please enter Job Title');
+        return;
+      }
+      const btn = document.getElementById('btnSubmitManualApplication');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/jobs/manual-application', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title,
+            company: val('manualAppCompanyInput'),
+            applied_at: val('manualAppDateInput') || null,
+            application_stage: val('manualAppStageInput') || 'applied',
+            url: val('manualAppUrlInput') || null,
+            apply_url: val('manualAppApplyUrlInput') || null,
+            expected_salary: val('manualAppSalaryInput') || null,
+            work_type: val('manualAppWorkTypeInput') || null,
+            site: val('manualAppSourceInput') || 'manual',
+            company_reject_reason: val('manualAppFeedbackInput') || null,
+            personal_notes: val('manualAppNotesInput') || null,
+            recruiter_contact: val('manualAppRecruiterInput') || null,
+          }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        closeManualApplicationModal();
+        showToast(currentLang === 'ru' ? 'Отклик добавлен в Applied ✅' : 'Manual application added ✅');
+        loadJobs();
+      } catch (err) {
+        showToast('Ошибка добавления отклика: ' + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function fetchTrackerPromptText() {
@@ -3315,7 +3718,8 @@
       const sc = data.stage_counts || {};
       cntEl.innerHTML = `
         <span class="px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">📩 Подтверждено: <strong>${sc.confirmed || 0}</strong></span>
-        <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">🎤 Интервью: <strong>${sc.interview || 0}</strong></span>
+        <span class="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">🚀 Интервью: <strong>${sc.interview || 0}</strong></span>
+        ${sc.offer ? `<span class="px-2 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700">🎉 Оффер: <strong>${sc.offer}</strong></span>` : ''}
         <span class="px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">❌ Отказов: <strong>${sc.rejected_by_company || 0}</strong></span>
       `;
 
@@ -3326,12 +3730,8 @@
       }
 
       listEl.innerHTML = updates.map(u => {
-        let badge = `<span class="px-1.5 py-0.5 rounded bg-sky-900/80 text-sky-200 text-[11px]">📩 Подтверждено</span>`;
-        if (u.stage === 'interview') {
-          badge = `<span class="px-1.5 py-0.5 rounded bg-emerald-800 text-white font-semibold text-[11px]">🎤 HR / Интервью</span>`;
-        } else if (u.stage === 'rejected_by_company') {
-          badge = `<span class="px-1.5 py-0.5 rounded bg-rose-900/80 text-rose-200 text-[11px]">❌ Отказ</span>`;
-        }
+        const meta = getAppStageMeta(u.stage || 'applied');
+        const badge = `<span class="px-1.5 py-0.5 rounded border text-[11px] ${meta.badgeClass}">${meta.icon} ${escapeHtml(meta.shortLabel)}</span>`;
         return `
           <div class="p-2 rounded-lg bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -3856,6 +4256,516 @@
         console.warn('Не удалось загрузить настройки поиска из БД:', err);
         searchUiSettingsHydrated = true;
       }
+    }
+
+    // =========================================================================
+    // Analytics Dashboard & Charts
+    // =========================================================================
+    let analyticsDays = 0; // 0 = all time, 7, 30, 90
+    let analyticsTimelineMode = 'applied'; // 'applied' | 'processed'
+    let cachedAnalyticsData = null;
+
+    function setAnalyticsPeriod(days) {
+      analyticsDays = Number(days) || 0;
+      document.querySelectorAll('.analytics-period-btn').forEach(btn => {
+        const d = Number(btn.dataset.days || 0);
+        if (d === analyticsDays) {
+          btn.className = 'analytics-period-btn px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition';
+        } else {
+          btn.className = 'analytics-period-btn px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+        }
+      });
+      loadAnalytics();
+    }
+
+    function setAnalyticsTimelineMode(mode) {
+      analyticsTimelineMode = mode === 'processed' ? 'processed' : 'applied';
+      const btnApp = document.getElementById('btnTimelineApplied');
+      const btnProc = document.getElementById('btnTimelineProcessed');
+      if (btnApp && btnProc) {
+        if (analyticsTimelineMode === 'applied') {
+          btnApp.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition';
+          btnProc.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+        } else {
+          btnProc.className = 'px-2.5 py-1 rounded-md bg-indigo-600 text-white font-semibold transition';
+          btnApp.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+        }
+      }
+      if (cachedAnalyticsData) {
+        renderAnalyticsTimeline(cachedAnalyticsData);
+      }
+    }
+
+    function jumpToAppliedStage(stage) {
+      switchTab('applied');
+      appliedStageFilter = stage || 'all';
+    }
+
+    async function loadAnalytics() {
+      const kpiEl = document.getElementById('analyticsKpiGrid');
+      if (kpiEl && !cachedAnalyticsData) {
+        kpiEl.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-slate-400">${currentLang === 'ru' ? 'Загрузка аналитики...' : 'Loading analytics...'}</div>`;
+      }
+      try {
+        const res = await fetch(`/api/jobs/analytics?days=${encodeURIComponent(analyticsDays)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        cachedAnalyticsData = data;
+        renderAnalytics(data);
+      } catch (err) {
+        if (kpiEl) {
+          kpiEl.innerHTML = `<div class="col-span-full text-center py-8 text-xs text-rose-400">${currentLang === 'ru' ? 'Ошибка загрузки аналитики:' : 'Failed to load analytics:'} ${escapeHtml(String(err))}</div>`;
+        }
+      }
+    }
+
+    function renderAnalytics(data) {
+      if (!data) return;
+      renderAnalyticsKpis(data);
+      renderAnalyticsFunnel(data);
+      renderAnalyticsDonut(data);
+      renderAnalyticsTimeline(data);
+      renderAnalyticsSources(data);
+      renderAnalyticsRejectReasons(data);
+    }
+
+    function renderAnalyticsKpis(data) {
+      const el = document.getElementById('analyticsKpiGrid');
+      if (!el) return;
+      const s = data.summary || {};
+      const r = data.rates || {};
+      const ru = currentLang === 'ru';
+
+      const cards = [
+        {
+          icon: '📥',
+          label: ru ? 'Обработано' : 'Processed',
+          value: s.total_processed || 0,
+          sub: ru
+            ? `Подходящих: ${s.matched_actionable || 0} (${r.match_rate || 0}%)`
+            : `Matched: ${s.matched_actionable || 0} (${r.match_rate || 0}%)`,
+          border: 'border-slate-700/90',
+          valColor: 'text-white',
+          onClick: "switchTab('top')",
+        },
+        {
+          icon: '🚀',
+          label: ru ? 'Зааплаено' : 'Applied',
+          value: s.applied_total || 0,
+          sub: ru
+            ? `Ждут ответа: ${s.applied_waiting || 0} • ${r.apply_rate || 0}%`
+            : `Waiting: ${s.applied_waiting || 0} • ${r.apply_rate || 0}%`,
+          border: 'border-indigo-700/60',
+          valColor: 'text-indigo-300',
+          onClick: "jumpToAppliedStage('all')",
+        },
+        {
+          icon: '📩',
+          label: ru ? 'Подтверждения' : 'Confirmed',
+          value: s.applied_confirmed || 0,
+          sub: ru
+            ? `Всего ответов: ${s.applied_with_response || 0} (${r.response_rate || 0}%)`
+            : `Any reply: ${s.applied_with_response || 0} (${r.response_rate || 0}%)`,
+          border: 'border-cyan-700/60',
+          valColor: 'text-cyan-300',
+          onClick: "jumpToAppliedStage('confirmed')",
+        },
+        {
+          icon: '💬',
+          label: ru ? 'Интервью / Тест' : 'Interviews',
+          value: s.applied_interview || 0,
+          sub: ru
+            ? `Конверсия: ${r.interview_rate || 0}% от откликов`
+            : `Rate: ${r.interview_rate || 0}% of applied`,
+          border: 'border-violet-700/60',
+          valColor: 'text-violet-300',
+          onClick: "jumpToAppliedStage('active_interviews')",
+        },
+        {
+          icon: '🏆',
+          label: ru ? 'Офферы' : 'Offers',
+          value: s.applied_offer || 0,
+          sub: ru
+            ? `Конверсия: ${r.offer_rate || 0}%`
+            : `Rate: ${r.offer_rate || 0}%`,
+          border: 'border-emerald-700/60',
+          valColor: 'text-emerald-300',
+          onClick: "jumpToAppliedStage('offer')",
+        },
+        {
+          icon: '❌',
+          label: ru ? 'Отказы компаний' : 'Company Rejects',
+          value: s.applied_rejected || 0,
+          sub: ru
+            ? `${r.rejection_rate || 0}% • Без ответа: ${s.applied_no_response || 0}`
+            : `${r.rejection_rate || 0}% • Ghosted: ${s.applied_no_response || 0}`,
+          border: 'border-rose-700/60',
+          valColor: 'text-rose-300',
+          onClick: "jumpToAppliedStage('rejected_by_company')",
+        },
+      ];
+
+      el.innerHTML = cards.map(c => `
+        <button type="button" onclick="${c.onClick}" class="text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border ${c.border} transition group cursor-pointer">
+          <div class="flex items-center justify-between text-xs text-slate-400 mb-1">
+            <span>${c.icon} ${c.label}</span>
+            <span class="opacity-0 group-hover:opacity-100 text-[10px] text-slate-400 transition">→</span>
+          </div>
+          <div class="text-2xl font-bold ${c.valColor} tracking-tight">${Number(c.value).toLocaleString()}</div>
+          <div class="text-[11px] text-slate-400 mt-1 truncate" title="${escapeHtml(c.sub)}">${escapeHtml(c.sub)}</div>
+        </button>
+      `).join('');
+    }
+
+    function renderAnalyticsFunnel(data) {
+      const el = document.getElementById('analyticsFunnel');
+      const subEl = document.getElementById('analyticsFunnelSubtitle');
+      if (!el) return;
+      const ru = currentLang === 'ru';
+      const funnel = data.funnel || [];
+      const s = data.summary || {};
+
+      if (subEl) {
+        subEl.textContent = ru
+          ? `Отклик → Ответ: ${data.rates?.response_rate || 0}%`
+          : `Apply → Reply: ${data.rates?.response_rate || 0}%`;
+      }
+
+      const labels = {
+        processed: ru ? '📥 Обработано вакансий' : '📥 Processed Jobs',
+        matched: ru ? '✨ Прошли фильтр / Подошли' : '✨ Matched / Actionable',
+        applied: ru ? '🚀 Отправлено откликов' : '🚀 Applied',
+        any_response: ru ? '📬 Получен любой ответ' : '📬 Any Company Reply',
+        confirmed_plus: ru ? '📩 Подтверждено и выше' : '📩 Confirmed+',
+        interview_plus: ru ? '💬 Интервью / Тестовое+' : '💬 Interview / Test+',
+        offer: ru ? '🏆 Оффер' : '🏆 Offer',
+      };
+      const colors = {
+        processed: 'bg-slate-500',
+        matched: 'bg-emerald-500',
+        applied: 'bg-indigo-500',
+        any_response: 'bg-sky-500',
+        confirmed_plus: 'bg-cyan-500',
+        interview_plus: 'bg-violet-500',
+        offer: 'bg-amber-400',
+      };
+
+      const maxVal = Math.max(1, ...funnel.map(f => f.count || 0));
+      const appliedBase = Math.max(1, s.applied_total || 0);
+
+      el.innerHTML = funnel.map(step => {
+        const isPostApply = step.pct_of_applied !== undefined;
+        // Для пост-откликовых этапов показываем ширину относительно applied (если applied > 0),
+        // чтобы нижние этапы воронки не схлопывались в 1px на фоне тысяч обработанных вакансий
+        const relPct = isPostApply
+          ? (s.applied_total > 0 ? Math.min(100, (step.count / appliedBase) * 100) : 0)
+          : Math.min(100, (step.count / maxVal) * 100);
+        const barWidth = step.count > 0 ? Math.max(2, relPct) : 0;
+        const pctLabel = isPostApply
+          ? `${step.pct_of_applied}% ${ru ? 'от откл.' : 'of applied'}`
+          : `${step.pct_of_processed}%`;
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-200 font-medium">${labels[step.key] || step.key}</span>
+              <span class="font-mono text-slate-300">
+                <strong class="text-white">${Number(step.count).toLocaleString()}</strong>
+                <span class="text-slate-400 text-[11px] ml-1">(${pctLabel})</span>
+              </span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-950 overflow-hidden border border-slate-800/80">
+              <div class="h-full rounded-full ${colors[step.key] || 'bg-indigo-500'} transition-all duration-300" style="width: ${barWidth.toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAnalyticsDonut(data) {
+      const el = document.getElementById('analyticsDonutWrap');
+      if (!el) return;
+      const ru = currentLang === 'ru';
+      const s = data.summary || {};
+      const st = data.application_stages || {};
+      const total = s.applied_total || 0;
+
+      const slices = [
+        { key: 'applied', label: ru ? 'Ожидают ответа' : 'Waiting Reply', count: s.applied_waiting || 0, color: '#64748b' },
+        { key: 'confirmed', label: ru ? 'Подтверждение получено' : 'Confirmed', count: s.applied_confirmed || 0, color: '#06b6d4' },
+        { key: 'active_interviews', label: ru ? 'Интервью / Тестовое' : 'Interview / Test', count: s.applied_interview || 0, color: '#8b5cf6' },
+        { key: 'offer', label: ru ? 'Оффер' : 'Offer', count: s.applied_offer || 0, color: '#10b981' },
+        { key: 'rejected_by_company', label: ru ? 'Отказ компании' : 'Rejected', count: s.applied_rejected || 0, color: '#f43f5e' },
+        { key: 'no_response', label: ru ? 'Нет ответа (ghost)' : 'No Response', count: s.applied_no_response || 0, color: '#f59e0b' },
+      ];
+
+      const radius = 56;
+      const strokeWidth = 20;
+      const circumference = 2 * Math.PI * radius;
+      let offset = 0;
+
+      const segmentsSvg = total > 0
+        ? slices.filter(sl => sl.count > 0).map(sl => {
+            const frac = sl.count / total;
+            const dash = frac * circumference;
+            const seg = `
+              <circle cx="76" cy="76" r="${radius}" fill="transparent"
+                stroke="${sl.color}" stroke-width="${strokeWidth}"
+                stroke-dasharray="${dash.toFixed(2)} ${(circumference - dash).toFixed(2)}"
+                stroke-dashoffset="${(-offset).toFixed(2)}"
+                class="cursor-pointer transition-opacity hover:opacity-80"
+                onclick="jumpToAppliedStage('${sl.key}')">
+                <title>${escapeHtml(sl.label)}: ${sl.count} (${((sl.count / total) * 100).toFixed(1)}%)</title>
+              </circle>
+            `;
+            offset += dash;
+            return seg;
+          }).join('')
+        : `<circle cx="76" cy="76" r="${radius}" fill="transparent" stroke="#1e293b" stroke-width="${strokeWidth}" />`;
+
+      const detailedInterviewBadges = [
+        { k: 'ai_interview', label: 'AI', cnt: st.ai_interview || 0 },
+        { k: 'hr_interview', label: 'HR', cnt: (st.hr_interview || 0) + (st.interview || 0) },
+        { k: 'test_task', label: ru ? 'Тест' : 'Test', cnt: st.test_task || 0 },
+        { k: 'tech_interview', label: 'Tech', cnt: st.tech_interview || 0 },
+        { k: 'final_interview', label: 'Final', cnt: st.final_interview || 0 },
+      ].filter(x => x.cnt > 0);
+
+      const legendHtml = slices.map(sl => {
+        const pct = total > 0 ? ((sl.count / total) * 100).toFixed(1) : '0.0';
+        return `
+          <button type="button" onclick="jumpToAppliedStage('${sl.key}')"
+            class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/70 hover:bg-slate-800 border border-slate-800/80 text-xs transition cursor-pointer">
+            <span class="flex items-center gap-2 text-slate-200 truncate">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${sl.color}"></span>
+              <span class="truncate">${escapeHtml(sl.label)}</span>
+            </span>
+            <span class="font-mono text-slate-300 shrink-0">
+              <strong class="text-white">${sl.count}</strong>
+              <span class="text-slate-500 text-[11px] ml-1">${pct}%</span>
+            </span>
+          </button>
+        `;
+      }).join('');
+
+      const subBadgesHtml = detailedInterviewBadges.length > 0
+        ? `<div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">
+             <span class="text-[11px] text-slate-400">${ru ? 'Этапы интервью:' : 'Interview stages:'}</span>
+             ${detailedInterviewBadges.map(b => `
+               <button type="button" onclick="jumpToAppliedStage('${b.k}')"
+                 class="px-2 py-0.5 rounded bg-violet-950/70 hover:bg-violet-900 text-violet-200 border border-violet-700/60 text-[11px] font-mono cursor-pointer">
+                 ${b.label}: ${b.cnt}
+               </button>
+             `).join('')}
+           </div>`
+        : '';
+
+      el.innerHTML = `
+        <div class="relative shrink-0">
+          <svg width="152" height="152" viewBox="0 0 152 152" class="-rotate-90">
+            ${segmentsSvg}
+          </svg>
+          <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+            <div class="text-2xl font-bold text-white">${total}</div>
+            <div class="text-[10px] text-slate-400 uppercase tracking-wider">${ru ? 'откликов' : 'applied'}</div>
+          </div>
+        </div>
+        <div class="flex-1 w-full space-y-1.5">
+          ${legendHtml}
+          ${subBadgesHtml}
+        </div>
+      `;
+    }
+
+    function renderAnalyticsTimeline(data) {
+      const wrap = document.getElementById('analyticsTimelineWrap');
+      const legendEl = document.getElementById('analyticsTimelineLegend');
+      if (!wrap) return;
+      const ru = currentLang === 'ru';
+      const rawTimeline = data.timeline || [];
+
+      if (rawTimeline.length === 0) {
+        if (legendEl) legendEl.innerHTML = '';
+        wrap.innerHTML = `<div class="text-center py-8 text-xs text-slate-500">${ru ? 'Нет данных за выбранный период' : 'No activity data for this period'}</div>`;
+        return;
+      }
+
+      // Если "Всё время" и дней очень много (>45), показываем последние 45 активных дней
+      const timeline = rawTimeline.length > 45 ? rawTimeline.slice(-45) : rawTimeline;
+
+      const series = analyticsTimelineMode === 'processed'
+        ? [
+            { key: 'processed', label: ru ? 'Обработано' : 'Processed', color: '#475569' },
+            { key: 'matched', label: ru ? 'Подошли' : 'Matched', color: '#10b981' },
+            { key: 'applied', label: ru ? 'Зааплаено' : 'Applied', color: '#6366f1' },
+          ]
+        : [
+            { key: 'applied', label: ru ? 'Зааплаено' : 'Applied', color: '#6366f1' },
+            { key: 'confirmed', label: ru ? 'Подтверждения' : 'Confirmed', color: '#06b6d4' },
+            { key: 'interview', label: ru ? 'Интервью' : 'Interviews', color: '#a855f7' },
+            { key: 'rejected_by_company', label: ru ? 'Отказы' : 'Rejected', color: '#f43f5e' },
+          ];
+
+      if (legendEl) {
+        legendEl.innerHTML = series.map(sr => `
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-2.5 h-2.5 rounded-sm" style="background:${sr.color}"></span>
+            <span>${escapeHtml(sr.label)}</span>
+          </span>
+        `).join('');
+      }
+
+      const maxVal = Math.max(
+        1,
+        ...timeline.flatMap(day => series.map(sr => day[sr.key] || 0))
+      );
+
+      const chartHeight = 190;
+      const padTop = 14;
+      const padBottom = 34;
+      const padLeft = 38;
+      const padRight = 14;
+      const plotH = chartHeight - padTop - padBottom;
+      const groupSlot = Math.max(18, Math.min(44, Math.floor(860 / Math.max(1, timeline.length))));
+      const chartWidth = Math.max(520, padLeft + padRight + timeline.length * groupSlot);
+      const plotW = chartWidth - padLeft - padRight;
+      const innerSlot = groupSlot * 0.8;
+      const barW = Math.max(3, Math.floor(innerSlot / series.length));
+
+      // Горизонтальная сетка (4 уровня)
+      const gridLines = [0, 0.25, 0.5, 0.75, 1].map(frac => {
+        const y = padTop + plotH * (1 - frac);
+        const val = Math.round(maxVal * frac);
+        return `
+          <line x1="${padLeft}" y1="${y.toFixed(1)}" x2="${chartWidth - padRight}" y2="${y.toFixed(1)}"
+            stroke="#1e293b" stroke-width="1" stroke-dasharray="${frac === 0 ? '' : '3 3'}" />
+          <text x="${padLeft - 6}" y="${(y + 3.5).toFixed(1)}" text-anchor="end" fill="#64748b" font-size="10" font-family="monospace">${val}</text>
+        `;
+      }).join('');
+
+      const labelStep = Math.max(1, Math.ceil(timeline.length / 10));
+
+      const barsSvg = timeline.map((day, idx) => {
+        const groupX = padLeft + idx * groupSlot + (groupSlot - barW * series.length) / 2;
+        const tooltipLines = [
+          day.date,
+          ...series.map(sr => `${sr.label}: ${day[sr.key] || 0}`),
+        ].join('\n');
+
+        const rects = series.map((sr, sIdx) => {
+          const val = day[sr.key] || 0;
+          if (val <= 0) return '';
+          const h = Math.max(2, (val / maxVal) * plotH);
+          const x = groupX + sIdx * barW;
+          const y = padTop + plotH - h;
+          return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(2, barW - 1)}" height="${h.toFixed(1)}" rx="1.5" fill="${sr.color}" />`;
+        }).join('');
+
+        const showLabel = idx % labelStep === 0 || idx === timeline.length - 1;
+        const shortDate = (day.date || '').slice(5); // MM-DD
+        const xLabel = showLabel
+          ? `<text x="${(padLeft + idx * groupSlot + groupSlot / 2).toFixed(1)}" y="${chartHeight - 12}" text-anchor="middle" fill="#94a3b8" font-size="10" font-family="monospace">${escapeHtml(shortDate)}</text>`
+          : '';
+
+        return `
+          <g class="group">
+            <rect x="${(padLeft + idx * groupSlot).toFixed(1)}" y="${padTop}" width="${groupSlot}" height="${plotH}" fill="transparent" class="hover:fill-slate-800/40">
+              <title>${escapeHtml(tooltipLines)}</title>
+            </rect>
+            ${rects}
+            ${xLabel}
+          </g>
+        `;
+      }).join('');
+
+      wrap.innerHTML = `
+        <svg viewBox="0 0 ${chartWidth} ${chartHeight}" class="w-full min-w-[520px] h-[200px] select-none">
+          ${gridLines}
+          ${barsSvg}
+        </svg>
+      `;
+    }
+
+    function renderAnalyticsSources(data) {
+      const el = document.getElementById('analyticsSourcesWrap');
+      if (!el) return;
+      const ru = currentLang === 'ru';
+      const sources = data.by_source || [];
+      if (sources.length === 0) {
+        el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${ru ? 'Нет данных' : 'No data'}</div>`;
+        return;
+      }
+      el.innerHTML = `
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="text-slate-400 border-b border-slate-800">
+              <th class="py-2 pr-2 font-medium">${ru ? 'Источник' : 'Source'}</th>
+              <th class="py-2 px-2 text-right font-medium">${ru ? 'Обраб.' : 'Proc.'}</th>
+              <th class="py-2 px-2 text-right font-medium">${ru ? 'Откл.' : 'Applied'}</th>
+              <th class="py-2 px-2 text-right font-medium">${ru ? 'Подтв.' : 'Conf.'}</th>
+              <th class="py-2 px-2 text-right font-medium">${ru ? 'Инт.' : 'Int.'}</th>
+              <th class="py-2 px-2 text-right font-medium">${ru ? 'Отказ' : 'Rej.'}</th>
+              <th class="py-2 pl-2 text-right font-medium">${ru ? 'Ответ %' : 'Reply %'}</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/60">
+            ${sources.map(src => `
+              <tr class="hover:bg-slate-800/40 transition">
+                <td class="py-2 pr-2 font-medium text-slate-200 capitalize">${escapeHtml(src.site)}</td>
+                <td class="py-2 px-2 text-right font-mono text-slate-300">${src.processed}</td>
+                <td class="py-2 px-2 text-right font-mono text-indigo-300 font-semibold">${src.applied}</td>
+                <td class="py-2 px-2 text-right font-mono text-cyan-300">${src.confirmed}</td>
+                <td class="py-2 px-2 text-right font-mono text-violet-300">${src.interview + src.offer}</td>
+                <td class="py-2 px-2 text-right font-mono text-rose-300">${src.rejected_by_company}</td>
+                <td class="py-2 pl-2 text-right font-mono text-slate-200">${src.applied > 0 ? src.response_rate + '%' : '—'}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderAnalyticsRejectReasons(data) {
+      const el = document.getElementById('analyticsRejectReasonsWrap');
+      if (!el) return;
+      const ru = currentLang === 'ru';
+      const reasons = data.auto_reject_reasons || [];
+      if (reasons.length === 0) {
+        el.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">${ru ? 'Нет авто-отсевов за этот период' : 'No auto-rejections in this period'}</div>`;
+        return;
+      }
+
+      const catLabels = {
+        location: ru ? '🌍 Локация / Geo-lock' : '🌍 Location / Geo-lock',
+        low_score: ru ? '📉 Низкий скор ИИ' : '📉 Low AI Score',
+        missing_keywords: ru ? '🔑 Нет ключевых слов' : '🔑 Missing Keywords',
+        excluded_title: ru ? '🏷️ Неподходящая роль' : '🏷️ Excluded Title',
+        seniority: ru ? '🎖️ Неподходящий грейд' : '🎖️ Seniority Mismatch',
+        language: ru ? '🗣️ Требуется язык' : '🗣️ Language Requirement',
+        industry: ru ? '🏭 Исключённая отрасль' : '🏭 Excluded Industry',
+        bad_board: ru ? '⛔ Чёрный список ATS' : '⛔ Blacklisted ATS',
+        contract: ru ? '📄 Формат контракта' : '📄 Contract Format',
+        other: ru ? '⚙️ Прочие фильтры' : '⚙️ Other Filters',
+        unmatched: ru ? '❓ Не соответствует' : '❓ Unmatched',
+      };
+
+      const maxCnt = Math.max(1, ...reasons.map(r => r.count));
+      el.innerHTML = reasons.map(item => {
+        const w = Math.max(3, (item.count / maxCnt) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="text-slate-200">${escapeHtml(catLabels[item.category] || item.category)}</span>
+              <span class="font-mono text-slate-300">
+                <strong class="text-white">${item.count}</strong>
+                <span class="text-slate-500 text-[11px] ml-1">(${item.pct}%)</span>
+              </span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-slate-950 overflow-hidden border border-slate-800/80">
+              <div class="h-full rounded-full bg-rose-500/80" style="width:${w.toFixed(1)}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
     }
 
     applyLanguage();

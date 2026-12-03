@@ -11,17 +11,45 @@ from job_filter.utils.urls import normalize_company_key
 
 logger = logging.getLogger(__name__)
 
-VALID_APPLICATION_STAGES = ("applied", "confirmed", "interview", "rejected_by_company")
+VALID_APPLICATION_STAGES = (
+    "applied",
+    "confirmed",
+    "ai_interview",
+    "hr_interview",
+    "interview",
+    "test_task",
+    "tech_interview",
+    "final_interview",
+    "offer",
+    "no_response",
+    "rejected_by_company",
+)
+
+ACTIVE_INTERVIEW_STAGES = frozenset({
+    "ai_interview",
+    "hr_interview",
+    "interview",
+    "test_task",
+    "tech_interview",
+    "final_interview",
+})
 
 STAGE_PRIORITY = {
+    "no_response": -1,
     "applied": 0,
     "confirmed": 1,
     "rejected_by_company": 2,
-    "interview": 3,
+    "ai_interview": 3,
+    "hr_interview": 4,
+    "interview": 4,
+    "test_task": 5,
+    "tech_interview": 6,
+    "final_interview": 7,
+    "offer": 8,
 }
 
 TRACKER_OUTPUT_EXAMPLE = """{
-  "summary": "Краткая сводка на русском: сколько компаний прислали подтверждение, сколько отказали и сколько позвали на интервью",
+  "summary": "Краткая сводка на русском: сколько компаний прислали подтверждение, позвали на AI/HR/тех-интервью, тестовое, оффер или отказали",
   "updates": [
     {
       "job_id": "li-4484586474",
@@ -41,10 +69,10 @@ TRACKER_OUTPUT_EXAMPLE = """{
       "job_id": "li-4472955260",
       "company": "Glia",
       "title": "Senior Software Engineer - Conversational AI",
-      "stage": "interview",
-      "reason": "Приглашение на 30-минутный HR-скрининг",
+      "stage": "ai_interview",
+      "reason": "Приглашение пройти асинхронное AI-интервью на платформе Ribbon/HireVue",
       "email_url": "https://mail.google.com/mail/u/0/#search/Glia",
-      "email_subject": "Invitation to interview at Glia"
+      "email_subject": "Next step: AI Interview at Glia"
     }
   ]
 }"""
@@ -68,11 +96,25 @@ def normalize_stage(raw_stage: str | None) -> str:
     s = (raw_stage or "").strip().lower()
     if s in VALID_APPLICATION_STAGES:
         return s
-    if any(k in s for k in ("interview", "screen", "hr", "call", "invite", "интервью", "скрининг", "собеседован", "приглаш")):
+    if any(k in s for k in ("offer", "оффер", "предложени")):
+        return "offer"
+    if any(k in s for k in ("final", "executive", "bar raiser", "финал")):
+        return "final_interview"
+    if any(k in s for k in ("technical", "tech interview", "tech_interview", "system design", "live coding", "техническ", "техсобес", "тех интервью")):
+        return "tech_interview"
+    if any(k in s for k in ("test task", "test_task", "take-home", "take home", "coding challenge", "assessment", "hackerrank", "codility", "тестов")):
+        return "test_task"
+    if any(k in s for k in ("ai interview", "ai_interview", "ai assistant", "ai screen", "hirevue", "mercor", "micro1", "ribbon", "heymilo", "ии-интервью", "ии интервью", "аи интервью", "ai-интервью", "ai интервью", "видео-интервью", "видеоинтервью")):
+        return "ai_interview"
+    if any(k in s for k in ("hr", "recruiter", "intro call", "initial screen", "phone screen", "скрининг", "рекрутер")):
+        return "hr_interview"
+    if any(k in s for k in ("interview", "screen", "call", "invite", "интервью", "собеседован", "приглаш")):
         return "interview"
+    if any(k in s for k in ("no response", "no_response", "ghost", "нет ответа")):
+        return "no_response"
     if any(k in s for k in ("reject", "declin", "unfortunately", "not moving", "отказ", "отклон")):
         return "rejected_by_company"
-    if any(k in s for k in ("confirm", "received", "acknowledg", "thank you for applying", "подтвержд", "получен")):
+    if any(k in s for k in ("confirm", "viewed", "received", "acknowledg", "thank you for applying", "подтвержд", "просмотр", "получен")):
         return "confirmed"
     return "applied"
 
@@ -121,14 +163,14 @@ def build_gemini_tracker_prompt(
 
     return (
         f"{skill_tag} Проверь, пожалуйста, мои письма по откликам на вакансии и покажи подробную сводку:\n"
-        f"1. Сколько и какие компании прислали подтверждение получения отклика (confirmed).\n"
-        f"2. Сколько и какие компании отклонили вакансию (rejected_by_company) и по какой именно причине.\n"
-        f"3. Сколько и какие компании пригласили на HR-скрининг, созвон или техническое интервью (interview).\n\n"
+        f"1. Подтверждения получения отклика (confirmed).\n"
+        f"2. Приглашения на AI-интервью / видео-скрининг (ai_interview), HR-скрининг (hr_interview), тестовое задание (test_task), техническое интервью (tech_interview), финал (final_interview) или оффер (offer).\n"
+        f"3. Отказы компаний (rejected_by_company) с указанием причины.\n\n"
         f"Проверь статус по следующим активным откликам:\n"
         f"{companies_block}\n"
         f"{skip_block}\n"
-        f"Для каждой найденной компании укажи: Название компании | Вакансия | Статус (confirmed / rejected_by_company / interview) | Причина отказа или детали приглашения на русском языке.\n"
-        f"ВАЖНО: Если пришло приглашение на интервью или HR-скрининг (interview), обязательно укажи прямую ссылку на это письмо в Gmail (или точную тему письма Subject и email отправителя, либо ссылку на бронирование слота Calendly/Greenhouse из письма)."
+        f"Для каждой найденной компании укажи: Название компании | Вакансия | Статус (confirmed / ai_interview / hr_interview / test_task / tech_interview / final_interview / offer / rejected_by_company) | Причина отказа или детали приглашения на русском языке.\n"
+        f"ВАЖНО: Если пришло приглашение на любой этап интервью, тестовое или AI-скрининг, обязательно укажи прямую ссылку на это письмо в Gmail (или точную тему письма Subject и ссылку на платформу/Calendly из письма)."
     )
 
 
@@ -164,9 +206,15 @@ def build_llm_sync_prompt(
             "   Если в базе несколько вакансий одной и той же компании, а в отчёте не уточнена конкретная должность — верни обновления для всех подходящих job_id этой компании.\n"
             "2. Для каждой затронутой вакансии определить статус (`stage`):\n"
             "   - `confirmed`: компания прислала подтверждение получения резюме/отклика (и пока нет ни отказа, ни приглашения).\n"
-            "   - `rejected_by_company`: компания прислала отказ. Обязательно укажи причину отказа на русском языке в поле `reason` (например: «Выбрали других кандидатов на этапе резюме», «Вакансия закрыта», «Не подошла локация / часовой пояс»).\n"
-            "   - `interview`: компания пригласила на HR-скрининг, интервью, созвон или тестовое задание. В поле `reason` укажи детали приглашения на русском языке. Если в отчёте есть ссылка на письмо в Gmail или ссылка на запись (Calendly и т.п.) — передай её в `email_url`, а если указана тема письма — передай её в `email_subject`.\n"
-            "3. Если для компании одновременно было письмо-подтверждение и позже письмо с отказом или приглашением на интервью — выбирай наиболее значимый актуальный статус (`interview` > `rejected_by_company` > `confirmed`).\n"
+            "   - `ai_interview`: приглашение пройти интервью с AI-ассистентом / асинхронный видео-скрининг (HireVue, Mercor, Ribbon и т.п.).\n"
+            "   - `hr_interview`: приглашение на HR-скрининг / созвон с рекрутером.\n"
+            "   - `test_task`: прислали тестовое задание / онлайн-тест (HackerRank, Codility, take-home).\n"
+            "   - `tech_interview`: приглашение на техническое интервью / лайвкодинг / system design.\n"
+            "   - `final_interview`: приглашение на финальное интервью.\n"
+            "   - `offer`: получен оффер.\n"
+            "   - `rejected_by_company`: компания прислала отказ. Обязательно укажи причину отказа на русском языке в поле `reason`.\n"
+            "   Для этапов интервью/тестового/оффера в `reason` укажи детали на русском языке, а в `email_url` / `email_subject` — ссылку на письмо/Calendly/портал и тему письма.\n"
+            "3. Если для компании было несколько писем — выбирай наиболее продвинутый актуальный статус (`offer` > `final_interview` > `tech_interview` > `test_task` > `hr_interview` > `ai_interview` > `rejected_by_company` > `confirmed`).\n"
             "4. Сформировать общую краткую сводку на русском языке в поле `summary`.\n\n"
             f"Формат ответа — СТРОГО валидный JSON по образцу:\n{TRACKER_OUTPUT_EXAMPLE}\n\n"
             f"--- СПИСОК APPLIED ВАКАНСИЙ В БАЗЕ ---\n{jobs_json}\n--- КОНЕЦ СПИСКА ВАКАНСИЙ ---\n\n"
@@ -248,7 +296,7 @@ def match_updates_to_applied_jobs(
         for tj in target_jobs:
             t_id = str(tj["job_id"])
             resolved_url = raw_email_url
-            if not resolved_url and (stage == "interview" or email_subject):
+            if not resolved_url and (stage in ACTIVE_INTERVIEW_STAGES or stage == "offer" or email_subject):
                 resolved_url = build_gmail_search_url(tj.get("company") or comp_raw, email_subject)
 
             existing = matched_by_job_id.get(t_id)
@@ -308,9 +356,21 @@ def parse_tracker_report_heuristic(
             continue
         low = line.lower()
 
-        # Проверяем, не является ли строка заголовком секции ("Отказы:", "Rejections:", "Приглашения на интервью:", "Подтверждения:")
+        # Проверяем, не является ли строка заголовком секции
         if line.startswith("#") or line.endswith(":") or (len(line) < 70 and ("**" in line or line.isupper())):
-            if any(w in low for w in ("interview", "screening", "hr", "интервью", "скрининг", "приглаш", "собеседован")):
+            if any(w in low for w in ("offer", "оффер")):
+                current_section_stage = "offer"
+            elif any(w in low for w in ("final", "финал")):
+                current_section_stage = "final_interview"
+            elif any(w in low for w in ("technical", "tech", "техническ", "техсобес")):
+                current_section_stage = "tech_interview"
+            elif any(w in low for w in ("test task", "assessment", "тестов")):
+                current_section_stage = "test_task"
+            elif any(w in low for w in ("ai interview", "ai-интервью", "ии-интервью", "аи интервью", "видео-интервью")):
+                current_section_stage = "ai_interview"
+            elif any(w in low for w in ("hr", "скрининг", "screening")):
+                current_section_stage = "hr_interview"
+            elif any(w in low for w in ("interview", "интервью", "приглаш", "собеседован")):
                 current_section_stage = "interview"
             elif any(w in low for w in ("reject", "declin", "отказ", "отклон")):
                 current_section_stage = "rejected_by_company"
@@ -335,7 +395,19 @@ def parse_tracker_report_heuristic(
 
             # Определяем stage из самой строки или из текущей секции
             line_stage = None
-            if any(w in low for w in ("interview", "screen", "hr-скрин", "hr скрин", "интервью", "скрининг", "приглаш", "созвон", "call")):
+            if any(w in low for w in ("offer", "оффер")):
+                line_stage = "offer"
+            elif any(w in low for w in ("final interview", "финальн")):
+                line_stage = "final_interview"
+            elif any(w in low for w in ("technical interview", "tech interview", "system design", "live coding", "техническ", "техсобес")):
+                line_stage = "tech_interview"
+            elif any(w in low for w in ("test task", "take-home", "hackerrank", "codility", "тестов")):
+                line_stage = "test_task"
+            elif any(w in low for w in ("ai interview", "ai-интервью", "ии-интервью", "аи интервью", "hirevue", "mercor", "ribbon", "ai assistant", "видео-интервью")):
+                line_stage = "ai_interview"
+            elif any(w in low for w in ("hr-скрин", "hr скрин", "hr interview", "recruiter call", "скрининг с hr")):
+                line_stage = "hr_interview"
+            elif any(w in low for w in ("interview", "screen", "интервью", "скрининг", "приглаш", "созвон", "call")):
                 line_stage = "interview"
             elif any(w in low for w in ("reject", "declin", "unfortunately", "not moving", "отказ", "отклон", "не подош", "других кандидат")):
                 line_stage = "rejected_by_company"
