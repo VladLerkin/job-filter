@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.1.1
+**Release Date:** December 4, 2026
+
+### Bug Fixes
+- **Pin `opentelemetry-api<1.46.0` (`pyproject.toml`, `requirements.txt`):**
+  - Fixed a `TypeError` in FastAPI's telemetry ASGI middleware caused by a breaking signature change in `opentelemetry-api==1.46.0` during CI and fresh `uv tool install` runs.
+
 ## v2.1.0
 **Release Date:** December 4, 2026
 

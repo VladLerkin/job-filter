@@ -12,6 +12,7 @@ dependencies = [
     "python-jobspy>=1.5.0",
     "pandas>=3.0.0",
     "fastapi>=0.115.0",
+    "opentelemetry-api>=1.44.0,<1.46.0",
     "uvicorn>=0.30.0",
     "pydantic>=2.10.0",
     "requests>=2.32.0",
