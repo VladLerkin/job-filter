@@ -1,0 +1,85 @@
+name: Build & Publish Wheel Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing git tag to attach the wheel to (e.g. v2.0.2)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build React Frontend (UI v2)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Run test suite
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements.txt -r requirements-dev.txt
+          uv run pytest -v
+
+      - name: Build Python wheel (with bundled UI)
+        run: uv build --wheel
+
+      - name: Verify wheel contents
+        run: |
+          python3 -c "
+          import glob, zipfile
+          wheels = glob.glob('dist/*.whl')
+          assert len(wheels) == 1, f'Expected 1 wheel, got {wheels}'
+          with zipfile.ZipFile(wheels[0]) as zf:
+              names = zf.namelist()
+              assert 'job_filter/_web/v2/index.html' in names, 'Missing bundled v2 index.html'
+          print('Verified wheel:', wheels[0])
+          "
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+        run: |
+          NOTES_FILE="/tmp/release_notes.md"
+          awk -v tag="$TAG_NAME" '$0 ~ "^## " tag "($| )" {flag=1; next} /^## v/ {flag=0} flag' RELEASE_NOTES.md > "$NOTES_FILE" || true
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" dist/*.whl --clobber
+          elif [ -s "$NOTES_FILE" ]; then
+            gh release create "$TAG_NAME" dist/*.whl \
+              --title "Job Filter $TAG_NAME" \
+              --notes-file "$NOTES_FILE"
+          else
+            gh release create "$TAG_NAME" dist/*.whl \
+              --title "Job Filter $TAG_NAME" \
+              --generate-notes
+          fi

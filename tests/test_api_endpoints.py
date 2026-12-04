@@ -29,14 +29,17 @@ def test_index_page(client):
     assert "Job Filter" in res.text
 
 
-def test_static_files(client):
-    res_css = client.get("/static/css/style.css")
-    assert res_css.status_code == 200
-    assert ".badge-top" in res_css.text
+def test_v2_ui_route(client):
+    res = client.get("/v2")
+    assert res.status_code == 200
+    assert "Job Filter" in res.text
 
-    res_js = client.get("/static/js/app.js")
-    assert res_js.status_code == 200
-    assert "loadSkillsMatrix" in res_js.text
+    assets_dir = config.FRONTEND_DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        asset = next(assets_dir.iterdir(), None)
+        if asset is not None and asset.is_file():
+            res_asset = client.get(f"/v2/assets/{asset.name}")
+            assert res_asset.status_code == 200
 
 
 def test_candidate_endpoints(client):

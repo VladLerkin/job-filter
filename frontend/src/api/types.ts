@@ -372,6 +372,7 @@ export interface JobsStats {
   rejected_user: number
   rejected_auto: number
   bad_boards_count: number
+  app_version?: string
 }
 
 export interface JobsListResponse {

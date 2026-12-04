@@ -1,0 +1,328 @@
+"""CLI entrypoint for `job-filter` (installed via uv tool / pip)."""
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import socket
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+
+import requests
+
+from job_filter import config
+
+
+def _parse_version(raw: str) -> tuple[int, ...]:
+    cleaned = raw.strip().lstrip("vV")
+    parts: list[int] = []
+    for token in cleaned.split("."):
+        digits = "".join(ch for ch in token if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def _open_browser_when_ready(host: str, port: int, timeout_sec: float = 15.0) -> None:
+    browse_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    url = f"http://{browse_host}:{port}"
+    deadline = time.monotonic() + timeout_sec
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection((browse_host, port), timeout=0.3):
+                webbrowser.open(url)
+                return
+        except OSError:
+            time.sleep(0.2)
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    host: str = args.host
+    port: int = args.port
+    browse_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
+    url = f"http://{browse_host}:{port}"
+
+    print(f"🎯 Job Filter v{config.APP_VERSION}")
+    print(f"🌐 UI:   {url}")
+    print(f"💾 Data: {config.DB_PATH}")
+    if not args.no_browser:
+        threading.Thread(
+            target=_open_browser_when_ready,
+            args=(host, port),
+            daemon=True,
+        ).start()
+
+    uvicorn.run(
+        "job_filter.api.app:app",
+        host=host,
+        port=port,
+        reload=args.reload,
+    )
+    return 0
+
+
+def _find_uv() -> str | None:
+    found = shutil.which("uv")
+    if found:
+        return found
+    candidates = [
+        Path.home() / ".local" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"),
+        Path.home() / ".cargo" / "bin" / ("uv.exe" if sys.platform == "win32" else "uv"),
+    ]
+    for path in candidates:
+        if path.is_file():
+            return str(path)
+    return None
+
+
+def _fetch_latest_release(repo: str) -> dict:
+    api_url = f"https://api.github.com/repos/{repo}/releases/latest"
+    resp = requests.get(
+        api_url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": f"job-filter/{config.APP_VERSION}",
+        },
+        timeout=15,
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+
+def _cmd_upgrade(args: argparse.Namespace) -> int:
+    repo = config.GITHUB_REPO
+    print(f"🔍 Checking latest release for {repo} (current: v{config.APP_VERSION})...")
+    try:
+        release = _fetch_latest_release(repo)
+    except requests.HTTPError as exc:
+        status = exc.response.status_code if exc.response is not None else "?"
+        print(f"❌ Failed to fetch latest release (HTTP {status}): {exc}", file=sys.stderr)
+        return 1
+    except Exception as exc:
+        print(f"❌ Failed to reach GitHub Releases: {exc}", file=sys.stderr)
+        return 1
+
+    latest_tag = str(release.get("tag_name") or "").strip()
+    latest_ver = latest_tag.lstrip("vV")
+    assets = release.get("assets") or []
+    wheel_asset = next(
+        (a for a in assets if str(a.get("name", "")).endswith(".whl")),
+        None,
+    )
+
+    if not latest_ver:
+        print("❌ Release metadata did not include a version tag.", file=sys.stderr)
+        return 1
+
+    is_newer = _parse_version(latest_ver) > _parse_version(config.APP_VERSION)
+    if args.check:
+        if is_newer:
+            print(f"⬆️ Update available: v{config.APP_VERSION} -> v{latest_ver}")
+            print("   Run `job-filter upgrade` to install.")
+        else:
+            print(f"✅ Already up to date (v{config.APP_VERSION}).")
+        return 0
+
+    if not is_newer and not args.force:
+        print(f"✅ Already up to date (v{config.APP_VERSION}). Use --force to reinstall.")
+        return 0
+
+    if not wheel_asset or not wheel_asset.get("browser_download_url"):
+        print(
+            f"❌ Release {latest_tag} does not contain a .whl asset yet.",
+            file=sys.stderr,
+        )
+        return 1
+
+    uv_bin = _find_uv()
+    if not uv_bin:
+        print(
+            "❌ `uv` was not found in PATH. Install uv first: https://docs.astral.sh/uv/",
+            file=sys.stderr,
+        )
+        return 1
+
+    wheel_url = str(wheel_asset["browser_download_url"])
+    print(f"⬇️ Installing v{latest_ver} from {wheel_asset['name']}...")
+    proc = subprocess.run([uv_bin, "tool", "install", "--force", wheel_url])
+    if proc.returncode != 0:
+        print("❌ Upgrade failed.", file=sys.stderr)
+        return proc.returncode
+
+    print(f"✅ Upgraded Job Filter to v{latest_ver}! Your data at {config.DB_PATH} was preserved.")
+    return 0
+
+
+def _cmd_info(args: argparse.Namespace) -> int:
+    mode = "dev (source checkout)" if config.IS_SOURCE_CHECKOUT else "installed"
+    print(f"Version:      {config.APP_VERSION}")
+    print(f"Mode:         {mode}")
+    print(f"Data dir:     {config.DATA_DIR}")
+    print(f"Database:     {config.DB_PATH}")
+    print(f"UI dir:       {config.FRONTEND_DIST_DIR} ({'ok' if config.FRONTEND_DIST_DIR.is_dir() else 'missing'})")
+    print(f"GitHub repo:  {config.GITHUB_REPO}")
+
+    if args.open:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        if sys.platform == "darwin":
+            subprocess.run(["open", str(config.DATA_DIR)], check=False)
+        elif sys.platform == "win32":
+            os.startfile(str(config.DATA_DIR))  # type: ignore[attr-defined]
+        else:
+            subprocess.run(["xdg-open", str(config.DATA_DIR)], check=False)
+    return 0
+
+
+def _cmd_scrape(_args: argparse.Namespace) -> int:
+    from job_filter.services.pipeline import fetch_and_filter_jobs
+
+    matched = fetch_and_filter_jobs()
+    print(f"\n🎯 Итого вакансий в сухом остатке (Score >= {config.FAIR_SCORE_THRESHOLD}): {len(matched)}\n")
+    for job in matched:
+        print(f"🔥 [{job.get('score')}/100 | {job.get('tier')}] {job['title']} @ {job['company']} ({job['date_posted']})")
+        print(f"🔗 {job['url']}\n")
+    return 0
+
+
+def _cmd_rescore(args: argparse.Namespace) -> int:
+    from job_filter.__main__ import _run_rescore_cli
+
+    _run_rescore_cli(dry_run=bool(args.diff or args.dry_run))
+    return 0
+
+
+def _cmd_import_db(args: argparse.Namespace) -> int:
+    source = Path(args.source).expanduser().resolve()
+    if source.is_dir():
+        source = source / "jobs.db"
+
+    if not source.is_file():
+        print(f"❌ Source database not found: {source}", file=sys.stderr)
+        return 1
+
+    target = config.DB_PATH.expanduser().resolve()
+    if source == target:
+        print(f"ℹ️ Source and target database are the same file ({target}). Nothing to do.")
+        return 0
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_target = target.with_name(f".{target.name}.importing")
+
+    try:
+        src_conn = sqlite3.connect(f"file:{source}?mode=ro", uri=True, timeout=15.0)
+        try:
+            # Quick integrity/validity check that source is a real SQLite DB
+            src_conn.execute("SELECT name FROM sqlite_master LIMIT 1;").fetchall()
+            dst_conn = sqlite3.connect(tmp_target, timeout=15.0)
+            try:
+                src_conn.backup(dst_conn)
+            finally:
+                dst_conn.close()
+        finally:
+            src_conn.close()
+    except sqlite3.DatabaseError as exc:
+        if tmp_target.exists():
+            tmp_target.unlink()
+        print(f"❌ '{source}' is not a valid SQLite database: {exc}", file=sys.stderr)
+        return 1
+
+    if target.exists():
+        ts = datetime.now().strftime("%Y%m%d-%H%M%S")
+        backup_path = target.with_name(f"{target.name}.bak-{ts}")
+        shutil.copy2(target, backup_path)
+        print(f"🛟 Backed up existing database to: {backup_path}")
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(f"{target}{suffix}")
+            if sidecar.exists():
+                sidecar.unlink()
+
+    os.replace(tmp_target, target)
+    print(f"✅ Imported database: {source} -> {target}")
+
+    if not args.no_env:
+        src_env = source.parent / ".env"
+        dst_env = target.parent / ".env"
+        if src_env.is_file() and src_env.resolve() != dst_env.resolve():
+            if not dst_env.exists() or args.overwrite_env:
+                shutil.copy2(src_env, dst_env)
+                print(f"✅ Copied .env: {src_env} -> {dst_env}")
+            else:
+                print(f"ℹ️ Existing .env preserved at {dst_env} (use --overwrite-env to replace).")
+
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="job-filter",
+        description="Job Filter — personal AI-powered job search workspace and CRM.",
+    )
+    parser.add_argument(
+        "-V",
+        "--version",
+        action="version",
+        version=f"job-filter {config.APP_VERSION}",
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Host to bind web server (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Port to bind web server (default: 8000)")
+    parser.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
+    parser.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload (dev mode)")
+
+    sub = parser.add_subparsers(dest="command")
+
+    p_serve = sub.add_parser("serve", help="Start the Job Filter web UI (default)")
+    p_serve.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
+    p_serve.add_argument("--port", type=int, default=8000, help="Port to bind (default: 8000)")
+    p_serve.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
+    p_serve.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload")
+    p_serve.set_defaults(func=_cmd_serve)
+
+    p_upgrade = sub.add_parser("upgrade", help="Upgrade Job Filter to the latest GitHub Release")
+    p_upgrade.add_argument("--check", action="store_true", help="Only check if a newer version is available")
+    p_upgrade.add_argument("--force", action="store_true", help="Reinstall even if already on the latest version")
+    p_upgrade.set_defaults(func=_cmd_upgrade)
+
+    p_info = sub.add_parser("info", help="Show version, data directory, and configuration paths")
+    p_info.add_argument("--open", action="store_true", help="Open the data directory in Finder/Explorer")
+    p_info.set_defaults(func=_cmd_info)
+
+    p_scrape = sub.add_parser("scrape", help="Run the scraping + AI scoring pipeline in CLI mode")
+    p_scrape.set_defaults(func=_cmd_scrape)
+
+    p_rescore = sub.add_parser("rescore", help="Recalculate scores for all evaluated vacancies")
+    p_rescore.add_argument("--diff", action="store_true", help="Preview score changes without saving")
+    p_rescore.add_argument("--dry-run", action="store_true", help="Alias for --diff")
+    p_rescore.set_defaults(func=_cmd_rescore)
+
+    p_import = sub.add_parser(
+        "import-db",
+        help="Migrate an existing jobs.db (and optional .env) into the Job Filter data directory",
+    )
+    p_import.add_argument("source", help="Path to existing jobs.db file or folder containing it")
+    p_import.add_argument("--no-env", action="store_true", help="Do not copy adjacent .env file")
+    p_import.add_argument(
+        "--overwrite-env",
+        action="store_true",
+        help="Overwrite existing .env in the data directory if one is already present",
+    )
+    p_import.set_defaults(func=_cmd_import_db)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    func = getattr(args, "func", _cmd_serve)
+    raise SystemExit(func(args))
+
+
+if __name__ == "__main__":
+    main()

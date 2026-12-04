@@ -5,10 +5,38 @@
 """
 import os
 import shutil
+import sys
 from pathlib import Path
 
 # --- Пути ---
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PACKAGE_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = PACKAGE_DIR.parent
+IS_SOURCE_CHECKOUT = (PROJECT_ROOT / "app.py").is_file() and (PROJECT_ROOT / "frontend").is_dir()
+
+
+def get_default_data_dir() -> Path:
+    """Возвращает каталог для пользовательских данных (jobs.db, .env).
+
+    В режиме разработки (git-репозиторий) используется корень проекта.
+    В установленном пакете (uv tool / pip) — стандартный каталог ОС:
+      - macOS: ~/Library/Application Support/JobFilter
+      - Windows: %APPDATA%\\JobFilter
+      - Linux: ~/.local/share/JobFilter
+    """
+    env_dir = os.getenv("JOB_FILTER_DATA_DIR")
+    if env_dir:
+        return Path(env_dir).expanduser()
+    if IS_SOURCE_CHECKOUT:
+        return PROJECT_ROOT
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "JobFilter"
+    if sys.platform == "win32":
+        appdata = os.getenv("APPDATA")
+        base = Path(appdata) if appdata else Path.home() / "AppData" / "Roaming"
+        return base / "JobFilter"
+    xdg = os.getenv("XDG_DATA_HOME")
+    base = Path(xdg).expanduser() if xdg else Path.home() / ".local" / "share"
+    return base / "JobFilter"
 
 
 def _load_env_file(path: Path) -> None:
@@ -28,12 +56,20 @@ def _load_env_file(path: Path) -> None:
         pass
 
 
-_load_env_file(PROJECT_ROOT / ".env")
+DATA_DIR = get_default_data_dir()
+_load_env_file(DATA_DIR / ".env")
+if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
+    _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.0.2"
-DB_PATH = Path(os.getenv("JOB_FILTER_DB", PROJECT_ROOT / "jobs.db"))
-STATIC_DIR = PROJECT_ROOT / "static"
-FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
+APP_VERSION = "2.1.0"
+GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
+DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
+
+_DEV_FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
+_BUNDLED_FRONTEND_DIST_DIR = PACKAGE_DIR / "_web" / "v2"
+FRONTEND_DIST_DIR = (
+    _DEV_FRONTEND_DIST_DIR if _DEV_FRONTEND_DIST_DIR.is_dir() else _BUNDLED_FRONTEND_DIST_DIR
+)
 
 # --- LLM (agy CLI) ---
 AGY_BIN = os.getenv("AGY_BIN") or shutil.which("agy") or str(Path.home() / ".local" / "bin" / "agy")

@@ -13,7 +13,10 @@ from job_filter.db.schema import apply_schema, seed_initial_data
 
 
 def connect(db_path: Path | str | None = None) -> sqlite3.Connection:
-    conn = sqlite3.connect(db_path or config.DB_PATH, timeout=15.0, check_same_thread=False)
+    target = db_path or config.DB_PATH
+    if str(target) != ":memory:":
+        Path(target).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(target, timeout=15.0, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
 

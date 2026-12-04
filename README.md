@@ -14,16 +14,53 @@
 
 ---
 
-## 📋 Prerequisites
+## ⚡ Quick Install (macOS & Windows)
 
-- **Python**: `3.11` or newer.
-- **Node.js**: `18` or newer (`npm`) — required to build the v2 React frontend (`frontend/dist`). If not built, FastAPI automatically falls back to the classic v1 UI.
-- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
-- **SQLite3**: Built into Python standard library.
+No `git`, `Node.js`, or manual `venv` required — the prebuilt React UI is bundled inside the package, and [`uv`](https://docs.astral.sh/uv/) automatically manages Python for you.
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.ps1 | iex
+```
+
+### Usage & Updates
+
+```bash
+# Start Job Filter and open the UI in your browser
+job-filter
+
+# Upgrade to the latest GitHub Release (your database & settings are preserved)
+job-filter upgrade
+
+# Check where your database & config are stored (or open the folder)
+job-filter info
+job-filter info --open
+
+# Migrate an existing jobs.db (and .env) from a previous git checkout
+job-filter import-db /path/to/old/jobs.db
+```
+
+User data (`jobs.db` and optional `.env`) is stored outside the installed package so updates never overwrite your applications:
+- **macOS:** `~/Library/Application Support/JobFilter/`
+- **Windows:** `%APPDATA%\JobFilter\`
 
 ---
 
-## 🚀 Installation & Setup
+## 🛠️ Developer Setup (From Source)
+
+### Prerequisites
+
+- **Python**: `3.11` or newer.
+- **Node.js**: `18` or newer (`npm`) — required to build the React frontend (`frontend/dist`).
+- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
+- **SQLite3**: Built into Python standard library.
+
+### Local Installation
 
 1. **Clone the repository**:
    ```bash
@@ -73,8 +110,7 @@ This script builds `frontend/dist` automatically if missing, boots the Uvicorn w
 source .venv/bin/activate
 uvicorn app:app --reload --port 8000
 ```
-- **UI v2 (Default)**: [http://localhost:8000](http://localhost:8000) (also available at `/v2`)
-- **Classic UI v1**: [http://localhost:8000/v1](http://localhost:8000/v1)
+- **Web UI**: [http://localhost:8000](http://localhost:8000) (also available at `/v2`)
 
 ### Option 3: Frontend Development Mode (Hot Reload)
 When modifying React components inside `frontend/`, run the backend and Vite dev server in two terminals:

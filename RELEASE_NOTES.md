@@ -1,5 +1,28 @@
 # Release Notes
 
+## v2.1.0
+**Release Date:** December 4, 2026
+
+### Features & Architecture
+- **One-Command Cross-Platform Distribution via `uv` (`pyproject.toml`, `scripts/install.sh`, `scripts/install.ps1`, `.github/workflows/release.yml`):**
+  - Packaged Job Filter as a Python wheel (`.whl`) with the prebuilt React UI bundled inside (`job_filter/_web/v2`), removing the need for end users to install Node.js, git, or set up virtual environments manually.
+  - Added one-line installers for macOS/Linux (`install.sh`) and Windows PowerShell (`install.ps1`), plus a GitHub Actions workflow that automatically builds, verifies, and attaches the wheel to GitHub Releases on every `v*` tag push.
+- **Standalone `job-filter` CLI & Self-Upgrade (`job_filter/cli.py`, `job_filter/config.py`, `job_filter/db/connection.py`):**
+  - Added the `job-filter` CLI entrypoint: starts Uvicorn and automatically opens the UI in the default browser (`--port`, `--host`, `--no-browser`), plus `job-filter upgrade` (fetches and installs the latest GitHub Release wheel via `uv`), `job-filter info [--open]`, `job-filter scrape`, and `job-filter rescore`.
+  - Automatically stores user data (`jobs.db` and `.env`) in OS-standard directories when installed (`~/Library/Application Support/JobFilter` on macOS, `%APPDATA%\JobFilter` on Windows) so upgrades never overwrite applications, while keeping project-root paths in local development mode.
+- **Database Migration Utility (`job-filter import-db`):**
+  - Added `job-filter import-db <path>` using SQLite's `backup()` API to safely migrate an existing `jobs.db` (including WAL transactions) and optional `.env` from a previous git checkout, with automatic timestamped backups of any existing target database.
+
+### UI & Cleanup
+- **Removed Legacy v1 Vanilla JS Frontend (`static/`, `job_filter/api/routers/ui.py`, `job_filter/api/app.py`, `frontend/src/components/Sidebar.tsx`):**
+  - Removed the deprecated `static/` directory, `/v1` route, and sidebar `v1` switch link.
+- **Live App Version Badge (`frontend/src/components/Sidebar.tsx`, `job_filter/services/jobs_service.py`):**
+  - Replaced the hardcoded `v2` badge in the sidebar with the live semantic version (`v2.1.0`) served from `config.APP_VERSION`.
+
+### Testing & Release Automation
+- Added unit tests for `job-filter import-db` (`tests/test_cli_import_db.py`) and updated UI route tests (`tests/test_api_endpoints.py`).
+- Updated the `release-app` skill and `release_app.sh` to build React, verify the wheel bundle, and update the local `uv tool` installation automatically.
+
 ## v2.0.2
 **Release Date:** December 4, 2026
 

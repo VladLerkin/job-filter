@@ -3,7 +3,6 @@ import {
   Briefcase,
   CalendarClock,
   CheckCircle2,
-  ExternalLink,
   RefreshCw,
   ShieldBan,
   Sliders,
@@ -109,19 +108,14 @@ export function Sidebar({
           <div className="leading-tight">
             <div className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
               Job Filter
-              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
-                v2
-              </span>
+              {stats?.app_version && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                  v{stats.app_version}
+                </span>
+              )}
             </div>
           </div>
         </div>
-        <a
-          href="/v1"
-          title="Переключиться на классический интерфейс v1"
-          className="text-[11px] text-zinc-500 hover:text-zinc-200 flex items-center gap-1 transition"
-        >
-          v1 <ExternalLink className="w-3 h-3" />
-        </a>
       </div>
 
       {/* Primary CTA: Launch Search / Pipeline */}

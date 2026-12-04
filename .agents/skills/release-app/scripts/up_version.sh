@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # up_version.sh
-# Bumps semantic version in job_filter/__init__.py, job_filter/config.py, and static/index.html
+# Bumps semantic version in job_filter/__init__.py and job_filter/config.py
 # Usage: ./up_version.sh [patch|minor|major] (defaults to patch)
 
 set -e
@@ -10,7 +10,6 @@ BUMP_TYPE="${1:-patch}"
 
 INIT_FILE="job_filter/__init__.py"
 CONFIG_FILE="job_filter/config.py"
-HTML_FILE="static/index.html"
 
 if [ ! -f "$INIT_FILE" ]; then
     echo "Error: Could not find $INIT_FILE"
@@ -56,11 +55,6 @@ sed -i '' "s/__version__ = \"$CURRENT_VERSION\"/__version__ = \"$NEW_VERSION\"/"
 # Update job_filter/config.py if present
 if [ -f "$CONFIG_FILE" ]; then
     sed -i '' "s/APP_VERSION = \"$CURRENT_VERSION\"/APP_VERSION = \"$NEW_VERSION\"/" "$CONFIG_FILE"
-fi
-
-# Update static/index.html if present
-if [ -f "$HTML_FILE" ]; then
-    sed -i '' "s/v$CURRENT_VERSION/v$NEW_VERSION/g" "$HTML_FILE"
 fi
 
 echo "Bumped version from $CURRENT_VERSION to $NEW_VERSION ($BUMP_TYPE)"

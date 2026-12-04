@@ -105,6 +105,7 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         "rejected_user": 0,
         "rejected_auto": 0,
         "bad_boards_count": len(bad_rows),
+        "app_version": config.APP_VERSION,
     }
 
     items = []
