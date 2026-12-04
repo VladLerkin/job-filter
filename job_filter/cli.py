@@ -28,6 +28,41 @@ def _parse_version(raw: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
+def _open_url_in_browser(url: str) -> bool:
+    """Opens a URL in the system default browser reliably across macOS, Windows, and Linux.
+
+    On macOS, Python's `webbrowser.open()` invokes `osascript`, which can fail silently
+    without Automation permissions; calling `open <url>` directly avoids that issue.
+    """
+    try:
+        if sys.platform == "darwin":
+            res = subprocess.run(
+                ["open", url],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+            if res.returncode == 0:
+                return True
+        elif sys.platform == "win32":
+            os.startfile(url)  # type: ignore[attr-defined]
+            return True
+        else:
+            xdg = shutil.which("xdg-open")
+            if xdg:
+                res = subprocess.run(
+                    [xdg, url],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+                if res.returncode == 0:
+                    return True
+    except Exception:
+        pass
+    return bool(webbrowser.open(url))
+
+
 def _open_browser_when_ready(host: str, port: int, timeout_sec: float = 15.0) -> None:
     browse_host = "127.0.0.1" if host in ("0.0.0.0", "::", "") else host
     url = f"http://{browse_host}:{port}"
@@ -35,7 +70,8 @@ def _open_browser_when_ready(host: str, port: int, timeout_sec: float = 15.0) ->
     while time.monotonic() < deadline:
         try:
             with socket.create_connection((browse_host, port), timeout=0.3):
-                webbrowser.open(url)
+                time.sleep(0.2)
+                _open_url_in_browser(url)
                 return
         except OSError:
             time.sleep(0.2)

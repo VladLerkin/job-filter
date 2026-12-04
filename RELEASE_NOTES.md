@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.1.3
+**Release Date:** December 5, 2026
+
+### Bug Fixes
+- **Reliable Browser Auto-Open on macOS/Windows/Linux (`job_filter/cli.py`):**
+  - Replaced `webbrowser.open()` (which silently fails via `osascript` on macOS without Terminal Automation permissions) with native OS launchers (`open` on macOS, `os.startfile` on Windows, `xdg-open` on Linux, with `webbrowser.open()` as fallback) so `job-filter` automatically opens the UI in the default browser on startup.
+
 ## v2.1.2
 **Release Date:** December 4, 2026
 
