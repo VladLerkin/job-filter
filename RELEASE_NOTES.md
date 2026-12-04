@@ -1,5 +1,17 @@
 # Release Notes
 
+## v2.4.3
+**Release Date:** December 5, 2026
+
+### Maintenance & Dependencies
+- **Python Dependencies (`requirements.txt`):**
+  - Updated `pandas` (`3.1.1` -> `3.1.2`), `fastapi` (`0.165.0` -> `0.165.1`), and `opentelemetry-api` (`1.45.1` -> `1.45.3`, keeping `<1.46.0`).
+- **Frontend Toolchain Upgrades (`frontend/package.json`, `frontend/tsconfig.app.json`, `frontend/vite.config.ts`, `frontend/src/vite-env.d.ts`):**
+  - Upgraded `vite` (`6.4.6` -> `8.4.1`), `@vitejs/plugin-react` (`4.7.0` -> `6.3.1`), `typescript` (`5.7.3` -> `7.0.2`), and `lucide-react` (`0.475.0` -> `1.87.0`), reducing production frontend build time from `1.6s` to `~0.2s`.
+  - Updated `tsconfig.app.json`, `vite.config.ts` (`import.meta.dirname`), and added `src/vite-env.d.ts` for TypeScript 7 & Vite 8 compatibility.
+- **Skills (`check-updates`):**
+  - Extended `.agents/skills/check-updates/SKILL.md` to check and verify both Python (`PyPI` + `pyproject.toml`) and Frontend (`npm outdated` + `npm run build`) dependencies.
+
 ## v2.4.2
 **Release Date:** December 5, 2026
 
