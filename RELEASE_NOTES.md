@@ -1,5 +1,17 @@
 # Release Notes
 
+## v1.10.1
+**Release Date:** December 4, 2026
+
+### Bug Fixes & Reliability
+- **Stage Downgrade Protection During Email Sync (`job_filter/services/jobs_service.py`):**
+  - Added `_should_apply_tracker_stage()` guard in `sync_applied_tracker()` so older emails (e.g. `confirmed`, `hr_interview`) never downgrade manually advanced stages (e.g. `tech_interview`, `final_interview`, `offer`, or `rejected_by_company`) and never overwrite existing manual feedback notes or email links when the stage is unchanged.
+  - Incoming `rejected_by_company` emails still properly transition active interview stages to rejected while automatically preserving `rejected_after_stage`.
+  - Added `skipped_downgrade_count` to the sync response payload.
+
+### Testing
+- Added `test_sync_applied_tracker_prevents_stage_downgrade` in `tests/test_api_endpoints.py` (101 tests passing).
+
 ## v1.10.0
 **Release Date:** December 4, 2026
 

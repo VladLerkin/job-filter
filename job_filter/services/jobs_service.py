@@ -477,6 +477,39 @@ def get_tracker_prompt(
     }
 
 
+def _should_apply_tracker_stage(current_stage: str | None, incoming_stage: str) -> str:
+    """Определяет, можно ли применить стадию из сверки с почтой поверх текущей стадии в БД.
+
+    Возвращает:
+      - 'upgrade': перевести на новую стадию (продвижение вперёд или новый отказ компании);
+      - 'enrich_only': стадия та же — можно только дозаполнить пустые reason/email_url;
+      - 'skip': откат назад запрещён (в БД уже более продвинутый этап, оффер или отказ).
+    """
+    from job_filter.llm.application_tracker import STAGE_PRIORITY
+
+    cur = (current_stage or "applied").strip()
+    inc = (incoming_stage or "applied").strip()
+    if cur == "interview":
+        cur = "hr_interview"
+    if inc == "interview":
+        inc = "hr_interview"
+
+    if cur == inc:
+        return "enrich_only"
+    if cur == "offer":
+        return "skip"
+    if cur == "rejected_by_company":
+        return "upgrade" if inc == "offer" else "skip"
+    if inc == "rejected_by_company":
+        return "upgrade"
+
+    cur_prio = STAGE_PRIORITY.get(cur, 0)
+    inc_prio = STAGE_PRIORITY.get(inc, 0)
+    if inc_prio > cur_prio:
+        return "upgrade"
+    return "skip"
+
+
 def sync_applied_tracker(
     conn: sqlite3.Connection,
     report_text: str | None = None,
@@ -486,6 +519,7 @@ def sync_applied_tracker(
     from job_filter.llm.application_tracker import sync_tracker_with_llm
 
     applied_jobs = jobs_repo.list_applied_jobs(conn)
+    applied_by_id = {j["job_id"]: j for j in applied_jobs if j.get("job_id")}
     result = sync_tracker_with_llm(
         applied_jobs=applied_jobs,
         report_text=report_text,
@@ -493,27 +527,56 @@ def sync_applied_tracker(
     )
     updates = result.get("updates") or []
     updated_count = 0
+    skipped_downgrade_count = 0
     if apply_updates and updates:
         for upd in updates:
             jid = upd.get("job_id")
             stage = upd.get("stage") or "applied"
             reason = upd.get("reason")
             email_url = upd.get("email_url")
-            if jid:
+            if not jid:
+                continue
+
+            existing_job = applied_by_id.get(jid)
+            cur_stage = (existing_job or {}).get("application_stage") or "applied"
+            decision = _should_apply_tracker_stage(cur_stage, stage)
+
+            if decision == "skip":
+                skipped_downgrade_count += 1
+                upd["skipped_downgrade"] = True
+                continue
+
+            if decision == "enrich_only":
+                # Не перезаписываем существующие ручные заметки/причину и ссылку на письмо
+                existing_reason = ((existing_job or {}).get("company_reject_reason") or "").strip()
+                existing_email = ((existing_job or {}).get("application_email_url") or "").strip()
+                reason_arg = reason if (reason and not existing_reason) else _UNSET
+                email_arg = email_url if (email_url and not existing_email) else _UNSET
+                if reason_arg is _UNSET and email_arg is _UNSET:
+                    continue
                 updated_count += jobs_repo.set_application_stage(
                     conn,
                     job_id=jid,
-                    application_stage=stage,
-                    company_reject_reason=reason if reason is not None else _UNSET,
-                    application_email_url=email_url if email_url is not None else _UNSET,
+                    application_stage=cur_stage,
+                    company_reject_reason=reason_arg,
+                    application_email_url=email_arg,
                 )
+                continue
+
+            updated_count += jobs_repo.set_application_stage(
+                conn,
+                job_id=jid,
+                application_stage=stage,
+                company_reject_reason=reason if reason is not None else _UNSET,
+                application_email_url=email_url if email_url is not None else _UNSET,
+            )
         conn.commit()
 
     counts = {
-        "confirmed": sum(1 for u in updates if u.get("stage") == "confirmed"),
-        "interview": sum(1 for u in updates if u.get("stage") in ACTIVE_INTERVIEW_STAGES),
-        "offer": sum(1 for u in updates if u.get("stage") == "offer"),
-        "rejected_by_company": sum(1 for u in updates if u.get("stage") == "rejected_by_company"),
+        "confirmed": sum(1 for u in updates if u.get("stage") == "confirmed" and not u.get("skipped_downgrade")),
+        "interview": sum(1 for u in updates if u.get("stage") in ACTIVE_INTERVIEW_STAGES and not u.get("skipped_downgrade")),
+        "offer": sum(1 for u in updates if u.get("stage") == "offer" and not u.get("skipped_downgrade")),
+        "rejected_by_company": sum(1 for u in updates if u.get("stage") == "rejected_by_company" and not u.get("skipped_downgrade")),
     }
     return {
         "summary": result.get("summary") or "",
@@ -521,6 +584,7 @@ def sync_applied_tracker(
         "applied_total": len(applied_jobs),
         "matched_count": len(updates),
         "updated_count": updated_count,
+        "skipped_downgrade_count": skipped_downgrade_count,
         "stage_counts": counts,
         "updates": updates,
     }

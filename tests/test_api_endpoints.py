@@ -975,6 +975,102 @@ def test_interview_plan_followup_and_rejected_after_stage(client):
     assert any(item["stage"] == "tech_interview" and item["count"] == 1 for item in ras)
 
 
+def test_sync_applied_tracker_prevents_stage_downgrade(client, monkeypatch):
+    from job_filter.db.connection import connect
+    from job_filter.repositories import jobs_repo
+    from job_filter.llm import application_tracker
+
+    conn = connect()
+    try:
+        jobs_repo.replace_job(conn, {
+            "job_id": "sync-tech",
+            "title": "Senior Backend",
+            "company": "TechCo",
+            "user_status": "applied",
+            "application_stage": "tech_interview",
+            "company_reject_reason": "Мои ручные заметки по тех-интервью",
+            "matched": 1,
+            "score": 85,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "sync-reject-target",
+            "title": "Staff AI",
+            "company": "RejectTargetCo",
+            "user_status": "applied",
+            "application_stage": "tech_interview",
+            "matched": 1,
+            "score": 82,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "sync-already-rejected",
+            "title": "Lead Dev",
+            "company": "AlreadyRejectedCo",
+            "user_status": "applied",
+            "application_stage": "rejected_by_company",
+            "company_reject_reason": "Уже получен отказ",
+            "matched": 1,
+            "score": 78,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "sync-offer",
+            "title": "Principal Eng",
+            "company": "OfferCo",
+            "user_status": "applied",
+            "application_stage": "offer",
+            "matched": 1,
+            "score": 90,
+        })
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Мокаем sync_tracker_with_llm, имитируя старые письма (confirmed/hr_interview) и новый отказ
+    monkeypatch.setattr(
+        application_tracker,
+        "sync_tracker_with_llm",
+        lambda applied_jobs, report_text=None, skill_name="@job-application-tracker": {
+            "summary": "Mock sync",
+            "used_llm": False,
+            "updates": [
+                {"job_id": "sync-tech", "company": "TechCo", "stage": "hr_interview", "reason": "Старое письмо HR"},
+                {"job_id": "sync-reject-target", "company": "RejectTargetCo", "stage": "rejected_by_company", "reason": "Отказ после теха"},
+                {"job_id": "sync-already-rejected", "company": "AlreadyRejectedCo", "stage": "confirmed", "reason": "Старое подтверждение"},
+                {"job_id": "sync-offer", "company": "OfferCo", "stage": "final_interview", "reason": "Старое приглашение на финал"},
+            ],
+        },
+    )
+
+    res = client.post(
+        "/api/jobs/applied-tracker/sync",
+        json={"report_text": "dummy", "apply_updates": True},
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["skipped_downgrade_count"] == 3
+    assert body["updated_count"] == 1
+
+    conn = connect()
+    try:
+        j_tech = jobs_repo.get_job(conn, "sync-tech")
+        assert j_tech["application_stage"] == "tech_interview"
+        assert j_tech["company_reject_reason"] == "Мои ручные заметки по тех-интервью"
+
+        j_rej = jobs_repo.get_job(conn, "sync-reject-target")
+        assert j_rej["application_stage"] == "rejected_by_company"
+        assert j_rej["rejected_after_stage"] == "tech_interview"
+        assert j_rej["company_reject_reason"] == "Отказ после теха"
+
+        j_alr = jobs_repo.get_job(conn, "sync-already-rejected")
+        assert j_alr["application_stage"] == "rejected_by_company"
+        assert j_alr["company_reject_reason"] == "Уже получен отказ"
+
+        j_off = jobs_repo.get_job(conn, "sync-offer")
+        assert j_off["application_stage"] == "offer"
+    finally:
+        conn.close()
+
+
+
 
 
 
