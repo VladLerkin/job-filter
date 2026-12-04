@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.4.1
+**Release Date:** December 5, 2026
+
+### Bug Fixes
+- **Pin `astral-sh/setup-uv@v10.4.2` (`.github/workflows/release.yml`):**
+  - Fixed GitHub Actions resolution error because `astral-sh/setup-uv` publishes full semver tags (`v10.4.2`) without a floating `v10` tag.
+
 ## v2.4.0
 **Release Date:** December 5, 2026
 
