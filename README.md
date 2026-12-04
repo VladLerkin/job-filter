@@ -28,15 +28,20 @@ curl -fsSL https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/
 irm https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.ps1 | iex
 ```
 
-### Usage & Updates
+### Launching & Updates
 
-The installer automatically creates a **Job Filter** shortcut on your Desktop — just double-click it to launch (it will auto-update and open your browser). You can also run it from the terminal:
+After installation, a **`Job Filter`** shortcut is automatically created on your **Desktop** (`Job Filter.command` on macOS, `Job Filter.lnk` on Windows):
+- **Double-click the Desktop shortcut** to launch Job Filter — no terminal commands needed.
+- On every launch, it automatically checks for new releases, updates itself if needed, starts the local server, and opens the web UI (`http://127.0.0.1:8000`) in your default browser.
+- If the browser does not open automatically, simply open `http://127.0.0.1:8000` in your browser manually.
+
+You can also use the CLI directly from a terminal:
 
 ```bash
-# Start Job Filter (automatically checks for updates & opens the UI in your browser)
+# Start Job Filter (auto-updates & opens the UI in your browser)
 job-filter
 
-# Re-create the Desktop shortcut at any time
+# Create or re-create the Desktop shortcut at any time
 job-filter install-shortcut
 
 # Start without checking for updates

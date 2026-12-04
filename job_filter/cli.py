@@ -70,8 +70,19 @@ def _open_browser_when_ready(host: str, port: int, timeout_sec: float = 15.0) ->
     while time.monotonic() < deadline:
         try:
             with socket.create_connection((browse_host, port), timeout=0.3):
-                time.sleep(0.2)
-                _open_url_in_browser(url)
+                time.sleep(0.25)
+                opened = _open_url_in_browser(url)
+                if opened:
+                    print(
+                        f"\n🚀 Opening {url} in your browser...\n"
+                        f"👉 Если браузер не открылся автоматически, откройте вручную: {url}\n",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        f"\n👉 Не удалось открыть браузер автоматически — откройте эту ссылку вручную: {url}\n",
+                        flush=True,
+                    )
                 return
         except OSError:
             time.sleep(0.2)

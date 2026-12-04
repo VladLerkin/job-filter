@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.4.2
+**Release Date:** December 5, 2026
+
+### UX & Documentation
+- **Clear Browser Launch Hint in Terminal (`job_filter/cli.py`):**
+  - Added a visible prompt right after server startup showing the direct URL (`http://127.0.0.1:8000`) in case the browser does not open automatically.
+- **Desktop Shortcut Documentation (`README.md`):**
+  - Documented the auto-created Desktop shortcut (`Job Filter.command` on macOS, `Job Filter.lnk` on Windows), automatic updates on double-click, and `job-filter install-shortcut`.
+
 ## v2.4.1
 **Release Date:** December 5, 2026
 
