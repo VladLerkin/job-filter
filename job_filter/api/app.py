@@ -23,6 +23,10 @@ def create_app() -> FastAPI:
     if config.STATIC_DIR.is_dir():
         app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
 
+    v2_assets_dir = config.FRONTEND_DIST_DIR / "assets"
+    if v2_assets_dir.is_dir():
+        app.mount("/v2/assets", StaticFiles(directory=str(v2_assets_dir)), name="v2_assets")
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],

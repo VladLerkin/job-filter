@@ -30,9 +30,10 @@ def _load_env_file(path: Path) -> None:
 
 _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "1.10.1"
+APP_VERSION = "2.0.0"
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", PROJECT_ROOT / "jobs.db"))
 STATIC_DIR = PROJECT_ROOT / "static"
+FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
 
 # --- LLM (agy CLI) ---
 AGY_BIN = os.getenv("AGY_BIN") or shutil.which("agy") or str(Path.home() / ".local" / "bin" / "agy")

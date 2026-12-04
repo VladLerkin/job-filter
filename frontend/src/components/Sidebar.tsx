@@ -1,0 +1,274 @@
+import {
+  BarChart3,
+  Briefcase,
+  CalendarClock,
+  CheckCircle2,
+  ExternalLink,
+  RefreshCw,
+  ShieldBan,
+  Sliders,
+  Sparkles,
+  Terminal,
+  User,
+} from 'lucide-react'
+import type { JobsStats } from '@/api/types'
+import { cn } from '@/lib/utils'
+
+export type NavSection =
+  | 'inbox'
+  | 'interviews'
+  | 'applied'
+  | 'analytics'
+  | 'search'
+  | 'skills'
+  | 'profile'
+  | 'blacklist'
+
+interface SidebarProps {
+  active: NavSection
+  onSelect: (section: NavSection) => void
+  stats?: JobsStats
+  pipelineRunning: boolean
+  onOpenPipeline: () => void
+  onToggleLogs: () => void
+  logsOpen: boolean
+  onRescore: () => void
+  rescoring: boolean
+}
+
+export function Sidebar({
+  active,
+  onSelect,
+  stats,
+  pipelineRunning,
+  onOpenPipeline,
+  onToggleLogs,
+  logsOpen,
+  onRescore,
+  rescoring,
+}: SidebarProps) {
+  const workItems: {
+    id: NavSection
+    label: string
+    icon: typeof Briefcase
+    badge?: number
+    accent?: string
+  }[] = [
+    {
+      id: 'inbox',
+      label: 'Вакансии',
+      icon: Briefcase,
+      badge: stats?.top_match,
+      accent: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/25',
+    },
+    {
+      id: 'interviews',
+      label: 'Интервью и тестовые',
+      icon: CalendarClock,
+      badge: (stats?.applied_interview || 0) + (stats?.applied_offer || 0),
+      accent: 'text-violet-300 bg-violet-500/15 border-violet-500/30',
+    },
+    {
+      id: 'applied',
+      label: 'Мои отклики',
+      icon: CheckCircle2,
+      badge: stats?.applied,
+      accent: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/25',
+    },
+    {
+      id: 'analytics',
+      label: 'Аналитика',
+      icon: BarChart3,
+    },
+  ]
+
+  const settingsItems: {
+    id: NavSection
+    label: string
+    icon: typeof User
+    badge?: number
+  }[] = [
+    { id: 'profile', label: 'Профиль и CV', icon: User },
+    { id: 'skills', label: 'Матрица навыков', icon: Sliders },
+    {
+      id: 'blacklist',
+      label: 'Чёрный список ATS',
+      icon: ShieldBan,
+      badge: stats?.bad_boards_count,
+    },
+  ]
+
+  return (
+    <aside className="w-60 shrink-0 border-r border-zinc-800/80 bg-zinc-950 flex flex-col h-screen select-none">
+      {/* Brand */}
+      <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-800/80">
+        <div className="flex items-center gap-2.5">
+          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-sm shadow-indigo-500/20">
+            <Sparkles className="w-4 h-4 text-white" />
+          </div>
+          <div className="leading-tight">
+            <div className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
+              Job Filter
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                v2
+              </span>
+            </div>
+          </div>
+        </div>
+        <a
+          href="/v1"
+          title="Переключиться на классический интерфейс v1"
+          className="text-[11px] text-zinc-500 hover:text-zinc-200 flex items-center gap-1 transition"
+        >
+          v1 <ExternalLink className="w-3 h-3" />
+        </a>
+      </div>
+
+      {/* Primary CTA: Launch Search / Pipeline */}
+      <div className="p-3 border-b border-zinc-800/60">
+        <button
+          onClick={onOpenPipeline}
+          className={cn(
+            'w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer shadow-sm',
+            pipelineRunning
+              ? 'bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/20'
+              : active === 'search'
+                ? 'bg-indigo-500 text-white ring-2 ring-indigo-400/40'
+                : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+          )}
+        >
+          {pipelineRunning ? (
+            <>
+              <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+              Пайплайн работает...
+            </>
+          ) : (
+            <>
+              <Sparkles className="w-3.5 h-3.5" />
+              Запустить поиск / ИИ
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-6">
+        <div>
+          <div className="px-2.5 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Рабочее место
+          </div>
+          <div className="space-y-0.5">
+            {workItems.map((item) => {
+              const Icon = item.icon
+              const isActive = active === item.id
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onSelect(item.id)}
+                  className={cn(
+                    'w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition cursor-pointer',
+                    isActive
+                      ? 'bg-zinc-800/90 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={cn(
+                        'w-4 h-4',
+                        isActive ? 'text-indigo-400' : 'text-zinc-500'
+                      )}
+                    />
+                    {item.label}
+                  </span>
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span
+                      className={cn(
+                        'text-[11px] font-mono px-1.5 py-0.5 rounded-md border',
+                        item.accent ?? 'text-zinc-400 bg-zinc-900 border-zinc-800'
+                      )}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        <div>
+          <div className="px-2.5 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+            Настройки
+          </div>
+          <div className="space-y-0.5">
+            {settingsItems.map((item) => {
+              const Icon = item.icon
+              const isActive = active === item.id
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => onSelect(item.id)}
+                  className={cn(
+                    'w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition cursor-pointer',
+                    isActive
+                      ? 'bg-zinc-800/90 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon
+                      className={cn(
+                        'w-4 h-4',
+                        isActive ? 'text-indigo-400' : 'text-zinc-500'
+                      )}
+                    />
+                    {item.label}
+                  </span>
+                  {typeof item.badge === 'number' && item.badge > 0 && (
+                    <span className="text-[11px] font-mono px-1.5 py-0.5 rounded-md bg-zinc-900 text-zinc-400 border border-zinc-800">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </nav>
+
+      {/* Footer actions */}
+      <div className="p-3 border-t border-zinc-800/80 space-y-2 bg-zinc-950/90">
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={onToggleLogs}
+            className={cn(
+              'flex-1 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border transition cursor-pointer',
+              logsOpen
+                ? 'bg-zinc-800 text-zinc-100 border-zinc-700'
+                : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+            )}
+          >
+            <Terminal className="w-3.5 h-3.5" />
+            Логи
+            {pipelineRunning && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
+            )}
+          </button>
+          <button
+            onClick={onRescore}
+            disabled={rescoring}
+            title="Пересчитать скоры всех вакансий"
+            className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200 transition cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={cn('w-3.5 h-3.5', rescoring && 'animate-spin')} />
+          </button>
+        </div>
+        <div className="flex items-center justify-between px-1 text-[11px] text-zinc-500">
+          <span>Всего в БД</span>
+          <span className="font-mono text-zinc-300">{stats?.total_in_db ?? '—'}</span>
+        </div>
+      </div>
+    </aside>
+  )
+}

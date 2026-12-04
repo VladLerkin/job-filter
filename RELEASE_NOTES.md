@@ -1,5 +1,30 @@
 # Release Notes
 
+## v2.0.0
+**Release Date:** December 4, 2026
+
+### Features & Architecture
+- **New Modern Web UI v2 (`frontend/`, `job_filter/api/app.py`, `job_filter/api/routers/ui.py`, `job_filter/config.py`):**
+  - Built a brand-new SPA frontend using **React 19 + TypeScript + Vite + Tailwind CSS v4 + TanStack Query + Recharts + Lucide Icons** served directly by FastAPI at `/` (and `/v2`).
+  - Preserved the classic vanilla JS interface at `/v1` with 1-click switching between v2 and v1 in both headers.
+
+### UI & Usability
+- **Sidebar Navigation & Workspace Architecture (`frontend/src/components/Sidebar.tsx`):**
+  - Replaced the single-row 10-tab layout with a clean left sidebar split into daily workspaces (*Jobs Inbox*, *Interviews & Test Tasks*, *Applied CRM*, *Analytics*) and settings (*Profile & CV*, *Skills Matrix*, *ATS Blacklist*), plus a collapsible bottom pipeline log console.
+- **Master–Detail Jobs Inbox with Keyboard Shortcuts (`frontend/src/components/JobsInbox.tsx`):**
+  - Split-screen triage view with instant client-side search, provider filters, AI-fit summary, matched/missing skills, lazy-loaded full description, and keyboard shortcuts (`J`/`K` navigation, `O` open, `A` mark applied, `X` dismiss with reason presets).
+- **Dedicated Interviews & Test Tasks Workspace (`frontend/src/components/InterviewsView.tsx`):**
+  - Stage sub-filters (`AI-интервью`, `HR-скрининг`, `Тестовое`, `Техническое`, `Финал`, `Оффер`), overdue follow-up sorting, inline interview roadmap builder with auto-advancing stages, per-step notes, and 1-click links to the original vacancy, ATS form, and Gmail search.
+- **Applied CRM with Kanban & Table Views (`frontend/src/components/AppliedView.tsx`, `ApplicationDrawer.tsx`, `ManualApplicationModal.tsx`, `TrackerSyncModal.tsx`):**
+  - Full Kanban and Table views, follow-up filtering, slide-over application editor, manual application creation, and `@job-application-tracker` email sync.
+- **Full-Screen Search, FreeHire Facets & Macro Auto-Run (`frontend/src/components/SearchPipelineView.tsx`):**
+  - Dedicated full-width search configuration with live FreeHire facet counts, Hirify Feeds selector, full Macro auto-run queue editor (toggle/reorder providers, LinkedIn locations, depth & limits), and an embedded live execution log.
+- **Interactive Analytics, Profile/CV PDF Analyzer, Skills Matrix & Blacklist (`AnalyticsView.tsx`, `ProfileView.tsx`, `SkillsView.tsx`, `BlacklistView.tsx`):**
+  - Recharts-powered Donut and Daily Activity charts, Geo & Remote preferences editor, PDF resume upload with interactive skills diff modal, full Skills Matrix CRUD, and ATS/company blacklist management.
+
+### Testing
+- Verified frontend production build (`tsc -b && vite build`) and full backend test suite (`101 passed`).
+
 ## v1.10.1
 **Release Date:** December 4, 2026
 

@@ -1,0 +1,548 @@
+import { useMemo, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Pencil,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Star,
+  Trash2,
+  X,
+} from 'lucide-react'
+import { api } from '@/api/client'
+import type { CandidateSkill, SkillCategory } from '@/api/types'
+
+interface SkillsViewProps {
+  onRescore: () => void
+  rescoring: boolean
+  onToast: (msg: string) => void
+}
+
+export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
+  const qc = useQueryClient()
+  const { data, isLoading } = useQuery({
+    queryKey: ['skills-matrix'],
+    queryFn: () => api.getSkillsMatrix(),
+  })
+
+  const [catModal, setCatModal] = useState<SkillCategory | null>(null)
+  const [skillModal, setSkillModal] = useState<{
+    skill: CandidateSkill
+    aliasesText: string
+  } | null>(null)
+
+  const categories = data?.categories || []
+  const skills = data?.skills || []
+
+  const skillsByCat = useMemo(() => {
+    const map: Record<string, CandidateSkill[]> = {}
+    for (const c of categories) map[c.category_id] = []
+    for (const s of skills) {
+      if (!map[s.category_id]) map[s.category_id] = []
+      map[s.category_id].push(s)
+    }
+    return map
+  }, [categories, skills])
+
+  const saveCategory = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!catModal || !catModal.category_id.trim() || !catModal.title.trim()) return
+    try {
+      await api.saveSkillCategory(catModal)
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      setCatModal(null)
+      onToast('Категория сохранена')
+    } catch (err) {
+      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const deleteCategory = async (categoryId: string) => {
+    if (!confirm(`Удалить категорию «${categoryId}»?`)) return
+    try {
+      await api.deleteSkillCategory(categoryId)
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      onToast('Категория удалена')
+    } catch (err) {
+      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const saveSkill = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!skillModal) return
+    const { skill, aliasesText } = skillModal
+    if (!skill.skill_id.trim() || !skill.name.trim()) return
+    try {
+      await api.saveSkillItem({
+        ...skill,
+        aliases: aliasesText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      })
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      setSkillModal(null)
+      onToast('Навык сохранён')
+    } catch (err) {
+      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const deleteSkill = async (skillId: string) => {
+    if (!confirm(`Удалить навык «${skillId}»?`)) return
+    try {
+      await api.deleteSkillItem(skillId)
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      onToast('Навык удалён')
+    } catch (err) {
+      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  const handleResetDefaults = async () => {
+    if (!confirm('Сбросить категории и навыки к значениям по умолчанию?')) return
+    try {
+      await api.resetSkillsDefaults()
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      onToast('Матрица навыков сброшена')
+    } catch (err) {
+      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  return (
+    <div className="flex-1 overflow-y-auto bg-zinc-950 p-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-base font-semibold text-zinc-100">
+            Матрица навыков и скоринг ({skills.length})
+          </h1>
+          <p className="text-xs text-zinc-500 mt-0.5">
+            Баллы = min(опыт × множитель, потолок категории) или задаются вручную
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() =>
+              setCatModal({
+                category_id: '',
+                title: '',
+                multiplier: 5,
+                max_points: 30,
+                sort_order: categories.length + 1,
+              })
+            }
+            className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Категория
+          </button>
+          <button
+            onClick={() =>
+              setSkillModal({
+                skill: {
+                  skill_id: '',
+                  category_id: categories[0]?.category_id || '',
+                  name: '',
+                  years_experience: 2,
+                  weight_points: 10,
+                  is_primary: false,
+                  aliases: [],
+                },
+                aliasesText: '',
+              })
+            }
+            className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Навык
+          </button>
+          <button
+            onClick={handleResetDefaults}
+            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Сброс
+          </button>
+          <button
+            onClick={onRescore}
+            disabled={rescoring}
+            className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${rescoring ? 'animate-spin' : ''}`} />
+            Пересчитать вакансии
+          </button>
+        </div>
+      </div>
+
+      {isLoading ? (
+        <div className="p-10 text-center text-xs text-zinc-500">Загрузка матрицы...</div>
+      ) : (
+        <div className="space-y-4 max-w-6xl">
+          {categories.map((cat) => {
+            const items = skillsByCat[cat.category_id] || []
+            return (
+              <div
+                key={cat.category_id}
+                className="rounded-xl bg-zinc-900/40 border border-zinc-800/80 overflow-hidden"
+              >
+                <div className="px-4 py-3 border-b border-zinc-800/80 bg-zinc-900/60 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-xs font-semibold text-zinc-100">{cat.title}</span>
+                    <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-950 text-zinc-400 border border-zinc-800">
+                      ×{cat.multiplier} / cap {cat.max_points}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() =>
+                        setSkillModal({
+                          skill: {
+                            skill_id: '',
+                            category_id: cat.category_id,
+                            name: '',
+                            years_experience: 2,
+                            weight_points: Math.min(cat.max_points, Math.round(2 * cat.multiplier)),
+                            is_primary: false,
+                            aliases: [],
+                          },
+                          aliasesText: '',
+                        })
+                      }
+                      className="px-2 py-1 rounded text-[11px] text-indigo-300 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      + Навык
+                    </button>
+                    <button
+                      onClick={() => setCatModal({ ...cat })}
+                      className="p-1.5 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => deleteCategory(cat.category_id)}
+                      className="p-1.5 rounded text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {items.length === 0 ? (
+                  <div className="p-4 text-xs text-zinc-500">Нет навыков в категории</div>
+                ) : (
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-zinc-800/60 text-[11px] text-zinc-500">
+                      <tr>
+                        <th className="py-2 px-4">Навык</th>
+                        <th className="py-2 px-3 text-right">Опыт</th>
+                        <th className="py-2 px-3 text-right">Баллы</th>
+                        <th className="py-2 px-3">Синонимы (Aliases)</th>
+                        <th className="py-2 px-4 text-right">Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-zinc-800/50">
+                      {items.map((sk) => (
+                        <tr key={sk.skill_id} className="hover:bg-zinc-900/50">
+                          <td className="py-2 px-4 font-medium text-zinc-200 flex items-center gap-1.5">
+                            {sk.is_primary && (
+                              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                            )}
+                            <span>{sk.name}</span>
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono text-zinc-400">
+                            {sk.years_experience}y
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono text-indigo-300 font-medium">
+                            {sk.weight_points}
+                          </td>
+                          <td className="py-2 px-3 text-[11px] text-zinc-500 font-mono truncate max-w-md">
+                            {(sk.aliases || []).join(', ') || '—'}
+                          </td>
+                          <td className="py-2 px-4 text-right whitespace-nowrap">
+                            <button
+                              onClick={() =>
+                                setSkillModal({
+                                  skill: { ...sk },
+                                  aliasesText: (sk.aliases || []).join(', '),
+                                })
+                              }
+                              className="p-1 rounded text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 cursor-pointer mr-1"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => deleteSkill(sk.skill_id)}
+                              className="p-1 rounded text-zinc-400 hover:text-rose-400 hover:bg-zinc-800 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {/* Category Modal */}
+      {catModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setCatModal(null)}
+        >
+          <form
+            onSubmit={saveCategory}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-100">Категория навыков</h3>
+              <button
+                type="button"
+                onClick={() => setCatModal(null)}
+                className="p-1 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs text-zinc-400">ID (slug)</label>
+                <input
+                  required
+                  value={catModal.category_id}
+                  onChange={(e) =>
+                    setCatModal({ ...catModal, category_id: e.target.value })
+                  }
+                  placeholder="ai_agentic"
+                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-zinc-400">Название</label>
+                <input
+                  required
+                  value={catModal.title}
+                  onChange={(e) => setCatModal({ ...catModal, title: e.target.value })}
+                  placeholder="AI & Agentic Systems"
+                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Множитель</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    value={catModal.multiplier}
+                    onChange={(e) =>
+                      setCatModal({ ...catModal, multiplier: Number(e.target.value) })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Потолок</label>
+                  <input
+                    type="number"
+                    value={catModal.max_points}
+                    onChange={(e) =>
+                      setCatModal({ ...catModal, max_points: Number(e.target.value) })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Порядок</label>
+                  <input
+                    type="number"
+                    value={catModal.sort_order}
+                    onChange={(e) =>
+                      setCatModal({ ...catModal, sort_order: Number(e.target.value) })
+                    }
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setCatModal(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:bg-zinc-900 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
+              >
+                Сохранить
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Skill Modal */}
+      {skillModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setSkillModal(null)}
+        >
+          <form
+            onSubmit={saveSkill}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-zinc-100">Навык кандидата</h3>
+              <button
+                type="button"
+                onClick={() => setSkillModal(null)}
+                className="p-1 text-zinc-400 hover:text-zinc-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs text-zinc-400">Категория</label>
+                <select
+                  value={skillModal.skill.category_id}
+                  onChange={(e) =>
+                    setSkillModal({
+                      ...skillModal,
+                      skill: { ...skillModal.skill, category_id: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
+                >
+                  {categories.map((c) => (
+                    <option key={c.category_id} value={c.category_id}>
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">ID (slug)</label>
+                  <input
+                    required
+                    value={skillModal.skill.skill_id}
+                    onChange={(e) =>
+                      setSkillModal({
+                        ...skillModal,
+                        skill: { ...skillModal.skill, skill_id: e.target.value },
+                      })
+                    }
+                    placeholder="langgraph"
+                    className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Название</label>
+                  <input
+                    required
+                    value={skillModal.skill.name}
+                    onChange={(e) =>
+                      setSkillModal({
+                        ...skillModal,
+                        skill: { ...skillModal.skill, name: e.target.value },
+                      })
+                    }
+                    placeholder="LangGraph"
+                    className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Опыт (лет)</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    value={skillModal.skill.years_experience}
+                    onChange={(e) =>
+                      setSkillModal({
+                        ...skillModal,
+                        skill: {
+                          ...skillModal.skill,
+                          years_experience: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs text-zinc-400">Баллы</label>
+                  <input
+                    type="number"
+                    value={skillModal.skill.weight_points}
+                    onChange={(e) =>
+                      setSkillModal({
+                        ...skillModal,
+                        skill: {
+                          ...skillModal.skill,
+                          weight_points: Number(e.target.value),
+                        },
+                      })
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                  />
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={skillModal.skill.is_primary}
+                  onChange={(e) =>
+                    setSkillModal({
+                      ...skillModal,
+                      skill: { ...skillModal.skill, is_primary: e.target.checked },
+                    })
+                  }
+                />
+                Основной навык (Primary)
+              </label>
+              <div className="space-y-1">
+                <label className="text-xs text-zinc-400">Синонимы (через запятую)</label>
+                <input
+                  value={skillModal.aliasesText}
+                  onChange={(e) =>
+                    setSkillModal({ ...skillModal, aliasesText: e.target.value })
+                  }
+                  placeholder="langgraph, langchain, crewai"
+                  className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setSkillModal(null)}
+                className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:bg-zinc-900 cursor-pointer"
+              >
+                Отмена
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
+              >
+                Сохранить
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  )
+}

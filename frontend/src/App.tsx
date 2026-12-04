@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '@/api/client'
+import type { JobItem, JobTab } from '@/api/types'
+import { Sidebar, type NavSection } from '@/components/Sidebar'
+import { JobsInbox } from '@/components/JobsInbox'
+import { InterviewsView } from '@/components/InterviewsView'
+import { AppliedView } from '@/components/AppliedView'
+import { AnalyticsView } from '@/components/AnalyticsView'
+import { ProfileView } from '@/components/ProfileView'
+import { SkillsView } from '@/components/SkillsView'
+import { BlacklistView } from '@/components/BlacklistView'
+import { SearchPipelineView } from '@/components/SearchPipelineView'
+import { LogConsole } from '@/components/LogConsole'
+import { RejectModal } from '@/components/RejectModal'
+import { extractDomain } from '@/lib/utils'
+
+export function App() {
+  const qc = useQueryClient()
+  const [nav, setNav] = useState<NavSection>('inbox')
+  const [inboxTab, setInboxTab] = useState<JobTab>('top')
+  const [logsOpen, setLogsOpen] = useState(false)
+  const [logs, setLogs] = useState<string[]>([])
+  const [rejectTarget, setRejectTarget] = useState<JobItem | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 3000)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  const activeJobTab: JobTab =
+    nav === 'applied' || nav === 'interviews' ? 'applied' : inboxTab
+
+  const jobsQuery = useQuery({
+    queryKey: ['jobs', activeJobTab],
+    queryFn: () => api.listJobs(activeJobTab),
+    refetchInterval: 30_000,
+  })
+
+  // Poll pipeline status
+  const pipelineQuery = useQuery({
+    queryKey: ['pipeline-status'],
+    queryFn: () => api.getPipelineStatus(0),
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : 10000),
+  })
+
+  const pipelineRunning = Boolean(pipelineQuery.data?.running)
+
+  useEffect(() => {
+    if (pipelineQuery.data?.logs && pipelineQuery.data.logs.length > 0) {
+      setLogs(pipelineQuery.data.logs)
+    }
+  }, [pipelineQuery.data?.logs])
+
+  // Refresh jobs when pipeline finishes
+  const [wasRunning, setWasRunning] = useState(false)
+  useEffect(() => {
+    if (wasRunning && !pipelineRunning) {
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+      showToast('Пайплайн завершил работу — список обновлён')
+    }
+    setWasRunning(pipelineRunning)
+  }, [pipelineRunning, wasRunning, qc, showToast])
+
+  const statusMutation = useMutation({
+    mutationFn: ({
+      jobId,
+      status,
+      reason,
+    }: {
+      jobId: string
+      status: 'applied' | 'rejected' | 'saved'
+      reason?: string
+    }) => api.updateJobStatus(jobId, status, reason),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+    },
+    onError: (e) => {
+      showToast(`Ошибка: ${e instanceof Error ? e.message : String(e)}`)
+    },
+  })
+
+  const rescoreMutation = useMutation({
+    mutationFn: () => api.rescoreAll(),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+      showToast(`Пересчитано вакансий: ${res.rescored}`)
+    },
+    onError: (e) => {
+      showToast(`Ошибка пересчёта: ${e instanceof Error ? e.message : String(e)}`)
+    },
+  })
+
+  const blacklistMutation = useMutation({
+    mutationFn: (job: JobItem) =>
+      api.addBlacklist({
+        domain_or_url: job.ats_domain || extractDomain(job.apply_url) || null,
+        company: job.company || null,
+        job_id: job.job_id,
+        hide_job: true,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['jobs'] })
+      qc.invalidateQueries({ queryKey: ['blacklist'] })
+      showToast('Добавлено в чёрный список и скрыто')
+    },
+    onError: (e) => {
+      showToast(`Ошибка ЧС: ${e instanceof Error ? e.message : String(e)}`)
+    },
+  })
+
+  const handleMarkApplied = useCallback(
+    (job: JobItem) => {
+      statusMutation.mutate({ jobId: job.job_id, status: 'applied' })
+      showToast(`Отмечено как Applied: ${job.company || job.title}`)
+    },
+    [statusMutation, showToast]
+  )
+
+  const handleConfirmReject = useCallback(
+    (jobId: string, reason: string) => {
+      statusMutation.mutate({ jobId, status: 'rejected', reason })
+      setRejectTarget(null)
+      showToast('Вакансия скрыта')
+    },
+    [statusMutation, showToast]
+  )
+
+  const handleRestore = useCallback(
+    (job: JobItem) => {
+      statusMutation.mutate({ jobId: job.job_id, status: 'saved' })
+      showToast('Вакансия восстановлена')
+    },
+    [statusMutation, showToast]
+  )
+
+  return (
+    <div className="h-screen w-screen overflow-hidden flex bg-zinc-950 text-zinc-100">
+      <Sidebar
+        active={nav}
+        onSelect={setNav}
+        stats={jobsQuery.data?.stats}
+        pipelineRunning={pipelineRunning}
+        onOpenPipeline={() => setNav('search')}
+        onToggleLogs={() => setLogsOpen((v) => !v)}
+        logsOpen={logsOpen}
+        onRescore={() => rescoreMutation.mutate()}
+        rescoring={rescoreMutation.isPending}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {nav === 'inbox' && (
+          <JobsInbox
+            tab={inboxTab}
+            onTabChange={setInboxTab}
+            jobs={jobsQuery.data?.jobs || []}
+            stats={jobsQuery.data?.stats}
+            loading={jobsQuery.isLoading}
+            onMarkApplied={handleMarkApplied}
+            onRequestReject={(job) => setRejectTarget(job)}
+            onRestore={handleRestore}
+            onBlacklist={(job) => blacklistMutation.mutate(job)}
+            modalOpen={Boolean(rejectTarget)}
+          />
+        )}
+
+        {nav === 'search' && (
+          <SearchPipelineView
+            running={pipelineRunning}
+            logs={logs}
+            onClearLogs={() => setLogs([])}
+            providerChecks={pipelineQuery.data?.provider_checks}
+            onStarted={() => pipelineQuery.refetch()}
+            onToast={showToast}
+          />
+        )}
+
+        {nav === 'interviews' && (
+          <InterviewsView
+            jobs={jobsQuery.data?.jobs || []}
+            loading={jobsQuery.isLoading}
+            onRefresh={() => qc.invalidateQueries({ queryKey: ['jobs'] })}
+            onToast={showToast}
+          />
+        )}
+
+        {nav === 'applied' && (
+          <AppliedView
+            jobs={jobsQuery.data?.jobs || []}
+            loading={jobsQuery.isLoading}
+            onRefresh={() => qc.invalidateQueries({ queryKey: ['jobs'] })}
+            onToast={showToast}
+          />
+        )}
+
+        {nav === 'analytics' && <AnalyticsView />}
+
+        {nav === 'profile' && <ProfileView onToast={showToast} />}
+
+        {nav === 'skills' && (
+          <SkillsView
+            onRescore={() => rescoreMutation.mutate()}
+            rescoring={rescoreMutation.isPending}
+            onToast={showToast}
+          />
+        )}
+
+        {nav === 'blacklist' && <BlacklistView onToast={showToast} />}
+
+        {nav !== 'search' && (
+          <LogConsole
+            open={logsOpen}
+            running={pipelineRunning}
+            logs={logs}
+            onClear={() => setLogs([])}
+            onClose={() => setLogsOpen(false)}
+          />
+        )}
+      </div>
+
+      <RejectModal
+        job={rejectTarget}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={handleConfirmReject}
+      />
+
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-medium text-zinc-100 shadow-2xl">
+          {toast}
+        </div>
+      )}
+    </div>
+  )
+}
