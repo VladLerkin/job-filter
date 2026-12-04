@@ -1,28 +1,16 @@
 # 🎯 Job Filter
 
-> **AI-Powered Automated Vacancy Discovery, Multi-Board Scraping, LLM Enrichment & Weighted Candidate Scoring Engine.**
+> **Personal AI-powered job search workspace and application CRM.**
 
-**Job Filter** is an intelligent assistant and dashboard designed for senior software engineers, backend specialists, and Agentic AI practitioners. It automates job hunting across major platforms (LinkedIn, Upwork, Hirify), filters out inaccessible ATS applications, enriches job postings using Gemini LLMs, and computes personalized match scores based on a customizable **Skills Matrix**.
+**Job Filter** collects vacancies from multiple job boards, cuts through noise and location restrictions, scores each role against your resume, and helps you manage every application and interview stage in one place.
 
----
+### What It Does
 
-## ⚡ Core Features
-
-- 🌐 **Multi-Board Scraping**: Aggregates job vacancies and contracts from verified platforms: LinkedIn, Upwork (Apify Actor API), and Hirify Agent API across targeted locations (`Remote`, `EMEA`, `Worldwide`).
-- 🤖 **LLM Vacancy Enrichment**: Analyzes job descriptions via `agy` CLI (e.g. `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`) to extract:
-  - **Geographic Eligibility**: Classifies positions as `GLOBAL`, `RESTRICTED_US`, or `RESTRICTED_EU`.
-  - **Technology Stack**: Extracts required languages, frameworks, and architecture patterns.
-  - **Agentic AI Classification**: Detects whether a job involves autonomous AI agents, LangGraph, LLM orchestration, RAG, or MCP.
-  - **Company Red Flags & Compensation**: Identifies equity-only offers, hidden requirements, and salary ranges.
-- ⚖️ **Weighted Candidate Scoring**: Automatically scores each job from `0` to `100` against your personalized skills matrix, applying category multipliers and penalty deductions for non-target tech stacks.
-- 📄 **Smart PDF Resume (CV) Ingestion**:
-  - Automatically parses PDF resumes using `pypdf`.
-  - Generates a polished, global-standard Markdown CV and candidate summary.
-  - Computes years of experience per technical skill and maps skills to standard categories.
-  - Features an **interactive diff modal** with category dropdowns (`<select>`) and experience adjustments before committing to the database.
-- 🚫 **1-Click ATS Blacklist Management**: Block problematic ATS application portals or specific employers with one click.
-- 🌐 **Bilingual Interface (EN / RU)**: Seamless one-click language toggle between English and Russian in the top header.
-- 💻 **Modern Web Dashboard**: Fast, responsive Single Page Application (SPA) with a sleek dark theme built with Tailwind CSS.
+- **Multi-Board Discovery** — aggregates vacancies from LinkedIn, Hirify, FreeHire, and Upwork into a single deduplicated inbox, manually or via one-click auto-run.
+- **AI Screening & Scoring** — analyzes full job descriptions against your resume, skills, and location preferences, assigning a clear `0–100` match score and highlighting matched/missing skills.
+- **Fast Inbox Triage** — split-screen workspace with keyboard shortcuts to review matches, open postings, mark applications, or blacklist broken ATS forms in one click.
+- **Application & Interview CRM** — Kanban and table views for all applications, plus a dedicated workspace for active interviews, test tasks, stage plans, notes, and follow-up reminders.
+- **Resume Setup & Analytics** — upload a PDF resume to automatically populate your skills matrix, and track your conversion funnel, response rates, and rejection reasons over time.
 
 ---
 

@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.0.2
+**Release Date:** December 4, 2026
+
+### Documentation
+- **Concise README Overview (`README.md`):**
+  - Rewrote the opening section and feature summary to be concise, readable, and focused on core user workflows rather than internal implementation details.
+
 ## v2.0.1
 **Release Date:** December 4, 2026
 
