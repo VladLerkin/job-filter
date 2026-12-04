@@ -148,7 +148,14 @@ def test_scrape_freehire_mapping_and_filtering():
     assert kwargs["extra_source_exclude"] == ["workday"]
 
 
-def test_freehire_router_endpoints():
+def test_freehire_router_endpoints(tmp_path, monkeypatch):
+    from job_filter import config
+    from job_filter.db.connection import init_db
+
+    test_db = tmp_path / "test_freehire.db"
+    monkeypatch.setattr(config, "DB_PATH", test_db)
+    init_db(test_db)
+
     app = create_app()
     client = TestClient(app)
 

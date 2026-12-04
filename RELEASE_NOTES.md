@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.1.2
+**Release Date:** December 4, 2026
+
+### Bug Fixes
+- **Isolate Database in `test_freehire_router_endpoints` (`tests/test_freehire_adapter.py`):**
+  - Initialized an isolated temporary SQLite database via `tmp_path` and `init_db()` so the FreeHire router test passes on clean CI checkouts without a pre-existing `jobs.db`.
+
 ## v2.1.1
 **Release Date:** December 4, 2026
 
