@@ -1073,6 +1073,25 @@ def test_sync_applied_tracker_prevents_stage_downgrade(client, monkeypatch):
         conn.close()
 
 
+def test_llm_status_endpoint(client, monkeypatch):
+    from job_filter.llm import agy_client
+
+    monkeypatch.setattr(agy_client, "resolve_agy_bin", lambda: None)
+    res = client.get("/api/pipeline/llm-status")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["installed"] is False
+    assert body["path"] is None
+    assert "antigravity.google" in body["docs_url"]
+
+    monkeypatch.setattr(agy_client, "resolve_agy_bin", lambda: "/usr/local/bin/agy")
+    res2 = client.get("/api/pipeline/llm-status")
+    assert res2.status_code == 200
+    assert res2.json()["installed"] is True
+    assert res2.json()["path"] == "/usr/local/bin/agy"
+
+
+
 
 
 

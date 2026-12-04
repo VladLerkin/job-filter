@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertTriangle, X } from 'lucide-react'
 import { api } from '@/api/client'
 import type { JobItem, JobTab } from '@/api/types'
+import { AgySetupModal } from '@/components/AgySetupModal'
 import { Sidebar, type NavSection } from '@/components/Sidebar'
 import { JobsInbox } from '@/components/JobsInbox'
 import { InterviewsView } from '@/components/InterviewsView'
@@ -23,6 +25,8 @@ export function App() {
   const [logs, setLogs] = useState<string[]>([])
   const [rejectTarget, setRejectTarget] = useState<JobItem | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [agyModalOpen, setAgyModalOpen] = useState(false)
+  const [agyBannerDismissed, setAgyBannerDismissed] = useState(false)
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -42,6 +46,24 @@ export function App() {
     queryFn: () => api.listJobs(activeJobTab),
     refetchInterval: 30_000,
   })
+
+  // Check Antigravity CLI (`agy`) availability
+  const llmStatusQuery = useQuery({
+    queryKey: ['llm-status'],
+    queryFn: () => api.getLlmStatus(),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+  })
+
+  const handleRecheckAgy = useCallback(async () => {
+    const res = await llmStatusQuery.refetch()
+    if (res.data?.installed) {
+      setAgyModalOpen(false)
+      showToast(`Antigravity CLI (agy) найден: ${res.data.path || 'OK'}`)
+    } else {
+      showToast('agy всё ещё не найден — проверьте установку и PATH')
+    }
+  }, [llmStatusQuery, showToast])
 
   // Poll pipeline status
   const pipelineQuery = useQuery({
@@ -155,6 +177,36 @@ export function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0 min-h-0">
+        {llmStatusQuery.data && !llmStatusQuery.data.installed && !agyBannerDismissed && (
+          <div className="shrink-0 px-4 py-2.5 bg-amber-500/10 border-b border-amber-500/30 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-amber-200 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="truncate">
+                ИИ-разбор недоступен: не найден{' '}
+                <code className="px-1 py-0.5 rounded bg-amber-500/15 text-amber-100">agy</code>.
+                Поиск вакансий работает, но скоринг и анализ резюме требуют Antigravity CLI.
+              </span>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setAgyModalOpen(true)}
+                className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 font-medium transition cursor-pointer"
+              >
+                Что делать?
+              </button>
+              <button
+                type="button"
+                onClick={() => setAgyBannerDismissed(true)}
+                title="Скрыть на эту сессию"
+                className="p-1 rounded text-amber-300/70 hover:text-amber-100 hover:bg-amber-500/15 transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {nav === 'inbox' && (
           <JobsInbox
             tab={inboxTab}
@@ -228,6 +280,14 @@ export function App() {
         job={rejectTarget}
         onClose={() => setRejectTarget(null)}
         onConfirm={handleConfirmReject}
+      />
+
+      <AgySetupModal
+        open={agyModalOpen}
+        status={llmStatusQuery.data}
+        checking={llmStatusQuery.isFetching}
+        onCheckAgain={handleRecheckAgy}
+        onClose={() => setAgyModalOpen(false)}
       />
 
       {toast && (

@@ -11,6 +11,7 @@ import type {
   HirifyFeedsResponse,
   JobTab,
   JobsListResponse,
+  LlmStatusResponse,
   MacroSettings,
   PipelineStatusResponse,
   RunPipelinePayload,
@@ -79,6 +80,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  getLlmStatus: () => request<LlmStatusResponse>('/api/pipeline/llm-status'),
 
   getPipelineStatus: (since = 0) =>
     request<PipelineStatusResponse>(`/api/pipeline/status?since=${since}`),

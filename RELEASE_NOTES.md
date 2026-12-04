@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.3.0
+**Release Date:** December 5, 2026
+
+### Features & UX
+- **Antigravity CLI (`agy`) Detection & Guided Setup (`job_filter/llm/agy_client.py`, `job_filter/api/routers/pipeline.py`, `frontend/src/components/AgySetupModal.tsx`, `frontend/src/App.tsx`):**
+  - Added dynamic `agy` binary detection (`resolve_agy_bin()` / `GET /api/pipeline/llm-status`) so installing `agy` is picked up immediately without restarting Job Filter.
+  - Added a fail-fast check before LLM enrichment in `pipeline.py`: if `agy` is missing, vacancies stay safely queued in «Ожидают ИИ» with a single clear message instead of spamming per-job `[Errno 2]` errors.
+  - Added a non-intrusive top warning banner and **«Что делать?»** setup modal in the React UI with Antigravity download/docs links, copyable verification commands (`agy models`, `AGY_BIN`), and a live **«Проверить снова»** button.
+
 ## v2.2.0
 **Release Date:** December 5, 2026
 

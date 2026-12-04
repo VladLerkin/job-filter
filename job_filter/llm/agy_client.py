@@ -1,9 +1,13 @@
 """Единый клиент для локального `agy` CLI: запуск модели и извлечение JSON из ответа."""
 import json
 import logging
+import os
 import re
+import shutil
 import subprocess
+import sys
 import time
+from pathlib import Path
 
 from job_filter import config
 
@@ -12,6 +16,54 @@ logger = logging.getLogger(__name__)
 
 class LLMError(RuntimeError):
     """Ошибка вызова LLM или разбора её ответа."""
+
+
+def resolve_agy_bin() -> str | None:
+    """Ищет исполняемый файл `agy` динамически (чтобы подхватывать установку без перезапуска)."""
+    candidates: list[str] = []
+    env_bin = os.getenv("AGY_BIN")
+    if env_bin:
+        candidates.append(env_bin)
+    if config.AGY_BIN and config.AGY_BIN not in candidates:
+        candidates.append(config.AGY_BIN)
+
+    which_bin = shutil.which("agy")
+    if which_bin and which_bin not in candidates:
+        candidates.append(which_bin)
+
+    exe_name = "agy.exe" if sys.platform == "win32" else "agy"
+    common_paths = [
+        Path.home() / ".local" / "bin" / exe_name,
+        Path.home() / ".antigravity" / "bin" / exe_name,
+        Path("/opt/homebrew/bin") / exe_name,
+        Path("/usr/local/bin") / exe_name,
+    ]
+    for p in common_paths:
+        s = str(p)
+        if s not in candidates:
+            candidates.append(s)
+
+    for candidate in candidates:
+        found = shutil.which(candidate)
+        if found:
+            return found
+        p = Path(candidate).expanduser()
+        if p.is_file() and os.access(p, os.X_OK):
+            return str(p)
+    return None
+
+
+def check_agy_status() -> dict:
+    """Возвращает статус доступности Antigravity CLI (`agy`) для UI и пайплайна."""
+    bin_path = resolve_agy_bin()
+    return {
+        "installed": bin_path is not None,
+        "path": bin_path,
+        "expected_path": config.AGY_BIN,
+        "model": config.DEFAULT_MODEL,
+        "docs_url": "https://antigravity.google/docs/getting-started",
+        "data_dir": str(config.DATA_DIR),
+    }
 
 
 def run_agy(
@@ -25,8 +77,14 @@ def run_agy(
 
     Если передан json_schema — включается структурированный вывод (`--output-format json --json-schema`).
     """
+    agy_bin = resolve_agy_bin()
+    if not agy_bin:
+        raise LLMError(
+            "Antigravity CLI (`agy`) не найден. Установите `agy` и выполните вход, чтобы включить ИИ-разбор."
+        )
+
     model = model or config.DEFAULT_MODEL
-    cmd = [config.AGY_BIN, "--model", model]
+    cmd = [agy_bin, "--model", model]
     if not allow_skills:
         cmd.append("--disable-slash-commands")
     if json_schema is not None:
@@ -36,6 +94,10 @@ def run_agy(
     t0 = time.time()
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+    except FileNotFoundError as e:
+        raise LLMError(
+            f"Antigravity CLI (`agy`) не найден по пути '{agy_bin}'. Установите `agy` и перезапустите проверку."
+        ) from e
     except subprocess.TimeoutExpired as e:
         raise LLMError(f"agy timed out after {timeout_sec}s") from e
     duration = time.time() - t0

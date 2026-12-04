@@ -386,6 +386,15 @@ export interface ProviderCheckInfo {
   hours_since?: number | null
 }
 
+export interface LlmStatusResponse {
+  installed: boolean
+  path?: string | null
+  expected_path?: string | null
+  model: string
+  docs_url: string
+  data_dir: string
+}
+
 export interface PipelineStatusResponse {
   running: boolean
   started_at?: string | null

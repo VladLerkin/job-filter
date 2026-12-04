@@ -52,6 +52,17 @@ def enrich_and_score_pending_jobs(
         emit("✨ Все кандидаты в базе уже обогащены через LLM.")
         return 0
 
+    from job_filter.llm.agy_client import check_agy_status
+
+    llm_status = check_agy_status()
+    if not llm_status["installed"]:
+        emit(
+            "⚠️ Antigravity CLI (`agy`) не установлен — ИИ-разбор пропущен. "
+            f"Найдено вакансий в очереди: {len(rows)} (сохранены во вкладке «Ожидают ИИ»). "
+            "Нажмите «Что делать?» в верхнем баннере интерфейса, чтобы настроить ИИ."
+        )
+        return 0
+
     workers = max(1, max_workers if max_workers is not None else config.LLM_ENRICH_WORKERS)
     emit(f"🤖 Запуск LLM-обогащения ({model}, воркеров: {workers}) и скоринга для {len(rows)} вакансий...")
     enriched_count = 0

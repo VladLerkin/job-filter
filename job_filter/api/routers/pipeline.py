@@ -7,6 +7,7 @@ from job_filter.api.schemas import (
     SearchUiSettingsRequest,
 )
 from job_filter.db.connection import connect
+from job_filter.llm.agy_client import check_agy_status
 from job_filter.services.pipeline import (
     get_macro_settings,
     get_provider_check_status,
@@ -37,6 +38,12 @@ def start_macro_pipeline(req: RunMacroRequest):
         status = pipeline_runner.get_status()
         return {"status": "already_running", "logs_count": len(status["logs"])}
     return {"status": "started", "mode": "macro"}
+
+
+@router.get("/llm-status")
+def get_llm_status():
+    """Проверяет наличие и доступность локального Antigravity CLI (`agy`)."""
+    return check_agy_status()
 
 
 @router.get("/status")
