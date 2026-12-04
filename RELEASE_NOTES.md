@@ -1,5 +1,13 @@
 # Release Notes
 
+## v2.2.0
+**Release Date:** December 5, 2026
+
+### Features & Improvements
+- **Automatic Self-Update on Startup (`job_filter/cli.py`):**
+  - When running `job-filter` in installed mode (`uv tool`), the CLI automatically checks GitHub Releases (with a short `2.5s` timeout, failing open when offline). If a newer `.whl` release is available, it upgrades via `uv tool install --force` and seamlessly restarts into the new version while preserving `jobs.db` and `.env`.
+  - Added `--no-update` flag and `JOB_FILTER_NO_AUTO_UPDATE=1` env var to opt out of startup update checks, plus unit tests in `tests/test_cli_import_db.py`.
+
 ## v2.1.3
 **Release Date:** December 5, 2026
 

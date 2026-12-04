@@ -31,10 +31,13 @@ irm https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install
 ### Usage & Updates
 
 ```bash
-# Start Job Filter and open the UI in your browser
+# Start Job Filter (automatically checks for updates & opens the UI in your browser)
 job-filter
 
-# Upgrade to the latest GitHub Release (your database & settings are preserved)
+# Start without checking for updates
+job-filter --no-update
+
+# Manually upgrade to the latest GitHub Release (your database & settings are preserved)
 job-filter upgrade
 
 # Check where your database & config are stored (or open the folder)

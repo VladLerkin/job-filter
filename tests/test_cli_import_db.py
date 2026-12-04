@@ -85,3 +85,81 @@ def test_import_db_rejects_invalid_sqlite_file(tmp_path: Path, monkeypatch):
 
     assert rc == 1
     assert not target_db.exists()
+
+
+def test_auto_update_skipped_in_source_checkout(monkeypatch):
+    monkeypatch.setattr(config, "IS_SOURCE_CHECKOUT", True)
+    called = False
+
+    def fake_fetch(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        return {}
+
+    monkeypatch.setattr(cli, "_fetch_latest_release", fake_fetch)
+    args = cli.build_parser().parse_args([])
+    cli._maybe_auto_update(args)
+    assert called is False
+
+
+def test_auto_update_fails_open_when_offline(monkeypatch):
+    monkeypatch.setattr(config, "IS_SOURCE_CHECKOUT", False)
+    monkeypatch.setattr(cli, "_find_uv", lambda: "/usr/local/bin/uv")
+
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(cli, "_fetch_latest_release", boom)
+    args = cli.build_parser().parse_args([])
+    # Should not raise
+    cli._maybe_auto_update(args)
+
+
+def test_auto_update_installs_and_reexecs_when_newer(monkeypatch):
+    monkeypatch.setattr(config, "IS_SOURCE_CHECKOUT", False)
+    monkeypatch.setattr(config, "APP_VERSION", "2.1.3")
+    monkeypatch.setattr(cli, "_find_uv", lambda: "/usr/local/bin/uv")
+    monkeypatch.delenv("JOB_FILTER_SKIP_AUTO_UPDATE", raising=False)
+    monkeypatch.delenv("JOB_FILTER_NO_AUTO_UPDATE", raising=False)
+    monkeypatch.setattr(
+        cli,
+        "_fetch_latest_release",
+        lambda *_a, **_kw: {
+            "tag_name": "v2.2.0",
+            "assets": [
+                {
+                    "name": "job_filter-2.2.0-py3-none-any.whl",
+                    "browser_download_url": "https://example.com/job_filter-2.2.0-py3-none-any.whl",
+                }
+            ],
+        },
+    )
+
+    installed_cmds = []
+
+    class FakeProc:
+        returncode = 0
+
+    def fake_run(cmd, **_kw):
+        installed_cmds.append(cmd)
+        return FakeProc()
+
+    reexec_calls = []
+
+    def fake_execve(exe, argv, env):
+        reexec_calls.append((exe, argv, env.get("JOB_FILTER_SKIP_AUTO_UPDATE")))
+
+    monkeypatch.setattr(cli.subprocess, "run", fake_run)
+    monkeypatch.setattr(cli.shutil, "which", lambda _name: "/Users/test/.local/bin/job-filter")
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.os, "execve", fake_execve)
+
+    args = cli.build_parser().parse_args([])
+    cli._maybe_auto_update(args)
+
+    assert installed_cmds == [
+        ["/usr/local/bin/uv", "tool", "install", "--force", "https://example.com/job_filter-2.2.0-py3-none-any.whl"]
+    ]
+    assert len(reexec_calls) == 1
+    assert reexec_calls[0][0] == "/Users/test/.local/bin/job-filter"
+    assert reexec_calls[0][2] == "1"

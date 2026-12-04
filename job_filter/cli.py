@@ -77,7 +77,67 @@ def _open_browser_when_ready(host: str, port: int, timeout_sec: float = 15.0) ->
             time.sleep(0.2)
 
 
+def _maybe_auto_update(args: argparse.Namespace) -> None:
+    """Checks GitHub Releases on startup in installed mode and self-upgrades if newer.
+
+    Fails open on any network/upgrade error so startup is never blocked.
+    """
+    if config.IS_SOURCE_CHECKOUT:
+        return
+    if getattr(args, "no_update", False):
+        return
+    if os.getenv("JOB_FILTER_NO_AUTO_UPDATE", "").strip().lower() in ("1", "true", "yes"):
+        return
+    if os.getenv("JOB_FILTER_SKIP_AUTO_UPDATE") == "1":
+        return
+
+    uv_bin = _find_uv()
+    if not uv_bin:
+        return
+
+    try:
+        release = _fetch_latest_release(config.GITHUB_REPO, timeout=2.5)
+    except Exception:
+        return
+
+    latest_tag = str(release.get("tag_name") or "").strip()
+    latest_ver = latest_tag.lstrip("vV")
+    if not latest_ver or _parse_version(latest_ver) <= _parse_version(config.APP_VERSION):
+        return
+
+    assets = release.get("assets") or []
+    wheel_asset = next(
+        (a for a in assets if str(a.get("name", "")).endswith(".whl")),
+        None,
+    )
+    if not wheel_asset or not wheel_asset.get("browser_download_url"):
+        return
+
+    wheel_url = str(wheel_asset["browser_download_url"])
+    print(f"⬆️  Updating Job Filter: v{config.APP_VERSION} -> v{latest_ver}...")
+    try:
+        proc = subprocess.run([uv_bin, "tool", "install", "--force", wheel_url])
+    except Exception as exc:
+        print(f"⚠️  Auto-update failed ({exc}); continuing with v{config.APP_VERSION}.", file=sys.stderr)
+        return
+
+    if proc.returncode != 0:
+        print(f"⚠️  Auto-update failed; continuing with v{config.APP_VERSION}.", file=sys.stderr)
+        return
+
+    print(f"✅ Updated to v{latest_ver}! Restarting...")
+    env = os.environ.copy()
+    env["JOB_FILTER_SKIP_AUTO_UPDATE"] = "1"
+    exe = shutil.which("job-filter") or sys.argv[0]
+    argv = [exe, *sys.argv[1:]]
+    if sys.platform == "win32":
+        raise SystemExit(subprocess.run(argv, env=env).returncode)
+    os.execve(exe, argv, env)
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
+    _maybe_auto_update(args)
+
     import uvicorn
 
     host: str = args.host
@@ -118,7 +178,7 @@ def _find_uv() -> str | None:
     return None
 
 
-def _fetch_latest_release(repo: str) -> dict:
+def _fetch_latest_release(repo: str, timeout: float = 15.0) -> dict:
     api_url = f"https://api.github.com/repos/{repo}/releases/latest"
     resp = requests.get(
         api_url,
@@ -126,7 +186,7 @@ def _fetch_latest_release(repo: str) -> dict:
             "Accept": "application/vnd.github+json",
             "User-Agent": f"job-filter/{config.APP_VERSION}",
         },
-        timeout=15,
+        timeout=timeout,
     )
     resp.raise_for_status()
     return resp.json()
@@ -309,6 +369,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="127.0.0.1", help="Host to bind web server (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8000, help="Port to bind web server (default: 8000)")
     parser.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
+    parser.add_argument("--no-update", action="store_true", help="Skip automatic update check on startup")
     parser.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload (dev mode)")
 
     sub = parser.add_subparsers(dest="command")
@@ -317,6 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_serve.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
     p_serve.add_argument("--port", type=int, default=8000, help="Port to bind (default: 8000)")
     p_serve.add_argument("--no-browser", action="store_true", help="Do not open browser automatically")
+    p_serve.add_argument("--no-update", action="store_true", help="Skip automatic update check on startup")
     p_serve.add_argument("--reload", action="store_true", help="Enable uvicorn auto-reload")
     p_serve.set_defaults(func=_cmd_serve)
 
