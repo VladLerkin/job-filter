@@ -11,6 +11,12 @@ fi
 PORT=8000
 URL="http://localhost:${PORT}"
 
+# Автоматическая сборка UI v2 при первом запуске, если dist отсутствует
+if [ -d "frontend" ] && [ ! -f "frontend/dist/index.html" ] && command -v npm >/dev/null 2>&1; then
+  echo "📦 Сборка фронтенда UI v2 (frontend/dist)..."
+  (cd frontend && ([ -d node_modules ] || npm install) && npm run build)
+fi
+
 echo "🚀 Запуск Job Filter на ${URL} ..."
 
 # Автоматически открываем браузер через 1.5 секунды после старта сервера

@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.0.1
+**Release Date:** December 4, 2026
+
+### Documentation & Tooling
+- **README UI v2 Setup & Dev Instructions (`README.md`):**
+  - Added Node.js `18+` prerequisite, `frontend/` build instructions (`npm install && npm run build`), UI routes (`/` for v2, `/v1` for classic UI), and Vite hot-reload dev workflow (`npm run dev`).
+- **Auto-Build in macOS Launcher (`start_app.command`):**
+  - Added automatic `frontend/dist` build check on startup if the bundle is missing (e.g., on a fresh clone).
+
 ## v2.0.0
 **Release Date:** December 4, 2026
 

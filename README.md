@@ -29,6 +29,7 @@
 ## 📋 Prerequisites
 
 - **Python**: `3.11` or newer.
+- **Node.js**: `18` or newer (`npm`) — required to build the v2 React frontend (`frontend/dist`). If not built, FastAPI automatically falls back to the classic v1 UI.
 - **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
 - **SQLite3**: Built into Python standard library.
 
@@ -48,13 +49,22 @@
    source .venv/bin/activate
    ```
 
-3. **Install dependencies**:
+3. **Install Python dependencies**:
    ```bash
    pip install -r requirements.txt
    pip install -r requirements-dev.txt
    ```
 
-4. **Verify installation by running tests**:
+4. **Build Frontend UI v2** (React + TypeScript + Vite + Tailwind CSS):
+   ```bash
+   cd frontend
+   npm install
+   npm run build
+   cd ..
+   ```
+   *(This outputs static assets to `frontend/dist/`, which FastAPI serves automatically at `/` and `/v2`.)*
+
+5. **Verify installation by running tests**:
    ```bash
    pytest -v
    ```
@@ -68,16 +78,30 @@ Double-click `start_app.command` in Finder or run:
 ```bash
 ./start_app.command
 ```
-This script boots the Uvicorn web server and automatically opens `http://localhost:8000` in your default browser.
+This script builds `frontend/dist` automatically if missing, boots the Uvicorn web server, and opens `http://localhost:8000` (UI v2) in your default browser.
 
 ### Option 2: Run the Web Server via Uvicorn
 ```bash
 source .venv/bin/activate
 uvicorn app:app --reload --port 8000
 ```
-Open [http://localhost:8000](http://localhost:8000) in your browser.
+- **UI v2 (Default)**: [http://localhost:8000](http://localhost:8000) (also available at `/v2`)
+- **Classic UI v1**: [http://localhost:8000/v1](http://localhost:8000/v1)
 
-### Option 3: Run the Pipeline via CLI
+### Option 3: Frontend Development Mode (Hot Reload)
+When modifying React components inside `frontend/`, run the backend and Vite dev server in two terminals:
+```bash
+# Terminal 1 — FastAPI backend
+source .venv/bin/activate
+uvicorn app:app --reload --port 8000
+
+# Terminal 2 — Vite dev server (proxies /api -> http://127.0.0.1:8000)
+cd frontend
+npm run dev
+```
+Open [http://localhost:5173/v2/](http://localhost:5173/v2/) for live hot-reload. When finished, run `cd frontend && npm run build` so FastAPI serves the updated bundle on port `8000`.
+
+### Option 4: Run the Pipeline via CLI
 To scrape vacancies, enrich them with AI, and score them directly in the terminal:
 ```bash
 source .venv/bin/activate
