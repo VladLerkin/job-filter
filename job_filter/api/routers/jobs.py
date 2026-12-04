@@ -127,6 +127,10 @@ def update_job_application_stage(
         recruiter_contact=body.recruiter_contact if "recruiter_contact" in fields else _UNSET,
         apply_url=body.apply_url if "apply_url" in fields else _UNSET,
         work_type=body.work_type if "work_type" in fields else _UNSET,
+        follow_up_date=body.follow_up_date if "follow_up_date" in fields else _UNSET,
+        follow_up_contact=body.follow_up_contact if "follow_up_contact" in fields else _UNSET,
+        rejected_after_stage=body.rejected_after_stage if "rejected_after_stage" in fields else _UNSET,
+        interview_plan=[s.model_dump() for s in body.interview_plan] if "interview_plan" in fields and body.interview_plan is not None else (_UNSET if "interview_plan" not in fields else []),
     )
     if not updated_job:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -142,6 +146,10 @@ def update_job_application_stage(
         "recruiter_contact": updated_job.get("recruiter_contact"),
         "apply_url": updated_job.get("apply_url"),
         "work_type": updated_job.get("work_type"),
+        "follow_up_date": updated_job.get("follow_up_date"),
+        "follow_up_contact": updated_job.get("follow_up_contact"),
+        "rejected_after_stage": updated_job.get("rejected_after_stage"),
+        "interview_plan": updated_job.get("interview_plan", []),
         "application_stage_history": updated_job.get("application_stage_history", []),
     }
 

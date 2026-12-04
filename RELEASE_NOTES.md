@@ -1,5 +1,27 @@
 # Release Notes
 
+## v1.10.0
+**Release Date:** December 4, 2026
+
+### Features & Architecture
+- **Interview Roadmap, Follow-ups & Rejection Stage Tracking (`job_filter/db/schema.py`, `job_filter/repositories/jobs_repo.py`, `job_filter/api/schemas.py`, `job_filter/services/jobs_service.py`):**
+  - Added soft SQLite migrations for `follow_up_date`, `follow_up_contact`, `rejected_after_stage`, and `interview_plan_json` in `processed_jobs`.
+  - Extended `PATCH /api/jobs/{job_id}/application-stage` and `POST /api/jobs/manual-application` with structured `interview_plan` steps (`stage`, `title`, `status`, `date`, `follow_up_date`, `contact`, `notes`), general follow-up date/contact, and `rejected_after_stage`.
+  - Added automatic inference of `rejected_after_stage` when transitioning to `rejected_by_company` (from failed step in plan, previous active stage, passed steps, or stage history).
+  - Added `rejected_after_stages` breakdown to `GET /api/jobs/analytics`.
+
+### UI & Usability
+- **Interactive Interview Plan Builder with Two-Way Sync (`static/index.html`, `static/js/app.js`):**
+  - Added **🗺️ Interview Plan** builder inside the application modal with 1-click presets (`AI`, `HR`, `Test Task`, `Tech`, `Final`, `Offer`, `Custom`), stage status (`Planned` / `Scheduled` / `Passed` / `Failed` / `Skipped`), dates, per-stage follow-ups, contacts, comments, and reordering.
+  - Added two-way synchronization between the top funnel stage and the interview plan: marking a step `Passed` auto-promotes the next `Planned` step to `Scheduled` and updates the top stage; marking a step `Failed` switches the application to `Rejected` and pre-fills `rejected_after_stage`; custom stages preserve interview funnel filtering without breaking analytics.
+- **Follow-up Badges & Filter:**
+  - Added general follow-up block (`+3d` / `+7d` / `+14d` presets + contact), color-coded overdue/due-today/upcoming follow-up badges on `Applied` cards, and a dedicated **⏰ Follow-up** filter sorted by earliest due date.
+- **Rejection Stage Visibility:**
+  - Added `📍 After: ...` stage badge on rejected `Applied` cards and a **Rejections by stage reached** breakdown inside **📊 Analytics**.
+
+### Testing
+- Added `test_interview_plan_followup_and_rejected_after_stage` in `tests/test_api_endpoints.py` (100 tests passing).
+
 ## v1.9.1
 **Release Date:** December 3, 2026
 

@@ -46,7 +46,11 @@ _DDL = (
         personal_notes TEXT,
         recruiter_contact TEXT,
         work_type TEXT,
-        application_stage_history_json TEXT
+        application_stage_history_json TEXT,
+        follow_up_date TEXT,
+        follow_up_contact TEXT,
+        rejected_after_stage TEXT,
+        interview_plan_json TEXT
     )
     """,
     """
@@ -136,6 +140,10 @@ _PROCESSED_JOBS_MIGRATIONS = {
     "recruiter_contact": "TEXT",
     "work_type": "TEXT",
     "application_stage_history_json": "TEXT",
+    "follow_up_date": "TEXT",
+    "follow_up_contact": "TEXT",
+    "rejected_after_stage": "TEXT",
+    "interview_plan_json": "TEXT",
 }
 
 

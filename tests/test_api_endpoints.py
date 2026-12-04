@@ -900,6 +900,82 @@ def test_analytics_rejection_reasons_grouping(client):
     assert any(u["category"] == "stack" and u["count"] == 1 for u in data["user_reject_reasons"])
 
 
+def test_interview_plan_followup_and_rejected_after_stage(client):
+    # 1. Create manual application at hr_interview stage
+    create_res = client.post(
+        "/api/jobs/manual-application",
+        json={
+            "title": "Staff AI Engineer",
+            "company": "RoadmapCo",
+            "application_stage": "hr_interview",
+            "follow_up_date": "2026-12-10",
+            "follow_up_contact": "Anna HR @anna_hr",
+            "interview_plan": [
+                {
+                    "stage": "hr_interview",
+                    "title": "HR-скрининг",
+                    "status": "passed",
+                    "date": "2026-12-04",
+                    "follow_up_date": "2026-12-08",
+                    "contact": "Anna HR",
+                    "notes": "Хороший созвон, следующий этап — тех",
+                },
+                {
+                    "stage": "tech_interview",
+                    "title": "Техническое интервью",
+                    "status": "planned",
+                    "notes": "Live coding + System Design 60 мин",
+                },
+                {
+                    "stage": "final_interview",
+                    "title": "Финал с CTO",
+                    "status": "planned",
+                },
+            ],
+        },
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    job_id = created["job_id"]
+    assert created["follow_up_date"] == "2026-12-10"
+    assert created["follow_up_contact"] == "Anna HR @anna_hr"
+    assert len(created["interview_plan"]) == 3
+    assert created["interview_plan"][0]["status"] == "passed"
+
+    # 2. Move to tech_interview, then reject without explicit rejected_after_stage -> auto-inferred as tech_interview
+    p1 = client.patch(
+        f"/api/jobs/{job_id}/application-stage",
+        json={"application_stage": "tech_interview"},
+    )
+    assert p1.status_code == 200
+
+    p2 = client.patch(
+        f"/api/jobs/{job_id}/application-stage",
+        json={
+            "application_stage": "rejected_by_company",
+            "company_reject_reason": "Не хватило опыта с Kubernetes",
+        },
+    )
+    assert p2.status_code == 200
+    assert p2.json()["rejected_after_stage"] == "tech_interview"
+
+    # 3. Verify GET /api/jobs?tab=applied returns follow_up, interview_plan, rejected_after_stage
+    list_res = client.get("/api/jobs?tab=applied")
+    assert list_res.status_code == 200
+    found = next(j for j in list_res.json()["jobs"] if j["job_id"] == job_id)
+    assert found["follow_up_date"] == "2026-12-10"
+    assert found["follow_up_contact"] == "Anna HR @anna_hr"
+    assert found["rejected_after_stage"] == "tech_interview"
+    assert len(found["interview_plan"]) == 3
+
+    # 4. Verify analytics reports rejected_after_stages
+    an_res = client.get("/api/jobs/analytics?days=0")
+    assert an_res.status_code == 200
+    ras = an_res.json()["rejected_after_stages"]
+    assert any(item["stage"] == "tech_interview" and item["count"] == 1 for item in ras)
+
+
+
 
 
 

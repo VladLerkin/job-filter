@@ -192,6 +192,7 @@
         applied_stage_confirmed: "Confirmed",
         applied_stage_interview: "HR / Interview",
         applied_stage_rejected: "Company Rejected",
+        applied_stage_followup: "Follow-up",
         btn_copy_tracker_prompt: "Prompt for @job-application-tracker",
         btn_sync_tracker: "Sync with @job-application-tracker",
         applied_company_reasons_title: "📋 Company Rejection Reasons (from emails):",
@@ -420,6 +421,7 @@
         applied_stage_confirmed: "Подтверждено",
         applied_stage_interview: "HR / Интервью",
         applied_stage_rejected: "Отказ компании",
+        applied_stage_followup: "Фоллоу-ап",
         btn_copy_tracker_prompt: "Промпт для @job-application-tracker",
         btn_sync_tracker: "Синхронизировать с @job-application-tracker",
         applied_company_reasons_title: "📋 Причины отказов от компаний (из писем):",
@@ -1995,6 +1997,19 @@
               : '';
             const emailUrl = job.application_email_url || (ACTIVE_INTERVIEW_STAGE_SET.has(st) || st === 'offer' ? fallbackGmailUrl : '');
             const history = Array.isArray(job.application_stage_history) ? job.application_stage_history : [];
+            const interviewPlan = Array.isArray(job.interview_plan) ? job.interview_plan : [];
+            const effectiveFollowUp = getEffectiveFollowUp(job);
+            const followUpBadgeHtml = renderFollowUpBadge(effectiveFollowUp, st);
+            const rejectedAfterHtml = (st === 'rejected_by_company' && job.rejected_after_stage)
+              ? (() => {
+                  const rm = getAppStageMeta(job.rejected_after_stage);
+                  const lbl = job.rejected_after_stage === 'applied'
+                    ? (currentLang === 'ru' ? 'Скрининг CV' : 'CV screen')
+                    : rm.shortLabel;
+                  return `<span class="px-2 py-0.5 rounded bg-rose-950/80 border border-rose-800/70 text-rose-200 text-[11px]" title="${currentLang === 'ru' ? 'После какого этапа получен отказ' : 'Rejected after stage'}">📍 ${currentLang === 'ru' ? 'После:' : 'After:'} ${rm.icon} ${escapeHtml(lbl)}</span>`;
+                })()
+              : '';
+            const roadmapStripHtml = renderInterviewRoadmapStrip(interviewPlan);
             const timelineHtml = history.length > 0 ? history.map((h, idx) => {
               const hm = getAppStageMeta(h.stage);
               const dt = formatShortDate(h.at);
@@ -2012,6 +2027,8 @@
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="px-2.5 py-0.5 rounded border font-semibold ${meta.badgeClass}">${meta.icon} ${escapeHtml(meta.label)}</span>
+                    ${rejectedAfterHtml}
+                    ${followUpBadgeHtml}
                     ${appliedDateStr ? `<span class="text-[11px] text-slate-400 font-mono" title="${currentLang === 'ru' ? 'Дата отклика' : 'Date Applied'}">📅 ${escapeHtml(appliedDateStr)}${daysAgo ? ` (${escapeHtml(daysAgo)})` : ''}</span>` : ''}
                     ${expSalary ? `<span class="px-2 py-0.5 rounded bg-slate-900/90 border border-amber-700/50 text-amber-200 text-[11px]" title="${currentLang === 'ru' ? 'Запрошенная ЗП' : 'Expected Salary'}">💰 ${escapeHtml(expSalary)}</span>` : ''}
                     ${job.work_type ? `<span class="px-2 py-0.5 rounded bg-slate-900/90 border border-slate-700 text-slate-300 text-[11px] uppercase">${escapeHtml(job.work_type)}</span>` : ''}
@@ -2027,11 +2044,13 @@
                       title="${currentLang === 'ru' ? 'Быстро сменить стадию воронки' : 'Quickly switch application stage'}">
                       ${stageOptions}
                     </select>
-                    <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}')" class="px-2.5 py-1 rounded bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-700/70 text-[11px] font-medium transition" title="${currentLang === 'ru' ? 'Редактировать карточку отклика, заметки, ЗП и рекрутера' : 'Edit application details, notes, salary, recruiter'}">
-                      📝 ${currentLang === 'ru' ? 'Заметки / Детали' : 'Notes / Details'}
+                    <button onclick="openCompanyStageModal('${escapeJsArg(job.job_id)}')" class="px-2.5 py-1 rounded bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-700/70 text-[11px] font-medium transition" title="${currentLang === 'ru' ? 'Редактировать карточку отклика, этапы интервью, фоллоу-ап и заметки' : 'Edit application details, interview plan, follow-up, notes'}">
+                      📝 ${currentLang === 'ru' ? 'Заметки / Этапы' : 'Notes / Stages'}
                     </button>
                   </div>
                 </div>
+
+                ${roadmapStripHtml}
 
                 ${(rsn || notes || recruiter) ? `
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 border-t border-slate-800/60 text-[11px]">
@@ -2479,6 +2498,12 @@
       const offerJobs = allJobs.filter(j => j.application_stage === 'offer');
       const noResponseJobs = allJobs.filter(j => j.application_stage === 'no_response');
       const rejectedJobs = allJobs.filter(j => j.application_stage === 'rejected_by_company');
+      const followUpJobs = allJobs.filter(j => {
+        const st = j.application_stage || 'applied';
+        if (st === 'rejected_by_company' || st === 'offer') return false;
+        const fu = getEffectiveFollowUp(j);
+        return Boolean(fu && fu.date);
+      });
 
       const setCnt = (id, val) => {
         const el = document.getElementById(id);
@@ -2491,6 +2516,7 @@
       setCnt('cntAppliedOffer', offerJobs.length);
       setCnt('cntAppliedNoResponse', noResponseJobs.length);
       setCnt('cntAppliedRejected', rejectedJobs.length);
+      setCnt('cntAppliedFollowUp', followUpJobs.length);
 
       const isInterviewGroupActive = appliedStageFilter === 'active_interviews' || ACTIVE_INTERVIEW_STAGE_SET.has(appliedStageFilter);
       const btnMap = {
@@ -2501,6 +2527,7 @@
         offer: { id: 'btnAppliedStageOffer', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-amber-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-amber-300 hover:bg-slate-700' },
         no_response: { id: 'btnAppliedStageNoResponse', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-slate-400 hover:bg-slate-700' },
         rejected_by_company: { id: 'btnAppliedStageRejected', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-rose-600 text-white shadow', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-slate-800 text-rose-300 hover:bg-slate-700' },
+        follow_up: { id: 'btnAppliedStageFollowUp', active: 'px-2.5 py-1.5 rounded-lg text-xs font-semibold transition bg-amber-600 text-white shadow border border-amber-500', inactive: 'px-2.5 py-1.5 rounded-lg text-xs font-medium transition bg-amber-950/60 text-amber-300 hover:bg-amber-900/60 border border-amber-700/60' },
       };
 
       Object.entries(btnMap).forEach(([stageKey, cfg]) => {
@@ -2594,7 +2621,21 @@
 
       let jobsToRender = cachedJobs || [];
       if (currentTab === 'applied') {
-        if (appliedStageFilter === 'active_interviews') {
+        if (appliedStageFilter === 'follow_up') {
+          jobsToRender = jobsToRender
+            .filter(j => {
+              const st = j.application_stage || 'applied';
+              if (st === 'rejected_by_company' || st === 'offer') return false;
+              const fu = getEffectiveFollowUp(j);
+              return Boolean(fu && fu.date);
+            })
+            .slice()
+            .sort((a, b) => {
+              const da = (getEffectiveFollowUp(a)?.date) || '9999-12-31';
+              const db = (getEffectiveFollowUp(b)?.date) || '9999-12-31';
+              return da.localeCompare(db);
+            });
+        } else if (appliedStageFilter === 'active_interviews') {
           jobsToRender = jobsToRender.filter(j => ACTIVE_INTERVIEW_STAGE_SET.has(j.application_stage));
         } else if (appliedStageFilter === 'hr_interview') {
           jobsToRender = jobsToRender.filter(j => j.application_stage === 'hr_interview' || j.application_stage === 'interview');
@@ -3460,6 +3501,308 @@
       urlEl.value = `https://mail.google.com/mail/u/0/#search/${encodeURIComponent('"' + comp + '"')}`;
     }
 
+    let modalInterviewPlan = [];
+
+    function getEffectiveFollowUp(job) {
+      if (!job) return null;
+      const topDate = (job.follow_up_date || '').trim();
+      const topContact = (job.follow_up_contact || '').trim();
+      const plan = Array.isArray(job.interview_plan) ? job.interview_plan : [];
+
+      const candidates = [];
+      if (topDate) {
+        candidates.push({
+          date: topDate.slice(0, 10),
+          contact: topContact || (job.recruiter_contact || '').split('\n')[0].trim(),
+          stageTitle: '',
+        });
+      }
+      plan.forEach(step => {
+        if (!step || !step.follow_up_date) return;
+        if (step.status === 'skipped') return;
+        candidates.push({
+          date: String(step.follow_up_date).trim().slice(0, 10),
+          contact: (step.contact || topContact || (job.recruiter_contact || '').split('\n')[0] || '').trim(),
+          stageTitle: (step.title || '').trim(),
+        });
+      });
+
+      if (candidates.length === 0) {
+        if (topContact) return { date: '', contact: topContact, stageTitle: '' };
+        return null;
+      }
+      candidates.sort((a, b) => a.date.localeCompare(b.date));
+      return candidates[0];
+    }
+
+    function renderFollowUpBadge(fu, stage) {
+      if (!fu || (!fu.date && !fu.contact)) return '';
+      if (stage === 'rejected_by_company' || stage === 'offer') return '';
+      const ru = currentLang === 'ru';
+      const todayStr = new Date().toISOString().slice(0, 10);
+      let cls = 'bg-sky-950/70 border-sky-700/60 text-sky-200';
+      let prefix = ru ? '⏰ Ждать до:' : '⏰ Follow-up:';
+      if (fu.date) {
+        if (fu.date < todayStr) {
+          cls = 'bg-rose-950/80 border-rose-600/80 text-rose-200 font-semibold';
+          prefix = ru ? '⏰ Просрочен:' : '⏰ Overdue:';
+        } else if (fu.date === todayStr) {
+          cls = 'bg-amber-950/90 border-amber-500/80 text-amber-200 font-semibold';
+          prefix = ru ? '⏰ Сегодня:' : '⏰ Due today:';
+        }
+      }
+      const contactPart = fu.contact ? ` • ${fu.contact}` : '';
+      const stagePart = fu.stageTitle ? ` (${fu.stageTitle})` : '';
+      return `<span class="px-2 py-0.5 rounded border text-[11px] ${cls}" title="${escapeHtml((fu.stageTitle ? fu.stageTitle + ': ' : '') + (fu.date || '') + contactPart)}">${prefix} ${escapeHtml(fu.date || '—')}${escapeHtml(stagePart)}${escapeHtml(contactPart)}</span>`;
+    }
+
+    function renderInterviewRoadmapStrip(plan) {
+      if (!Array.isArray(plan) || plan.length === 0) return '';
+      const ru = currentLang === 'ru';
+      const statusMeta = {
+        passed: { icon: '✅', cls: 'bg-emerald-950/70 border-emerald-700/70 text-emerald-200' },
+        scheduled: { icon: '📅', cls: 'bg-indigo-950/80 border-indigo-600/80 text-indigo-200 font-semibold' },
+        planned: { icon: '⬜', cls: 'bg-slate-900/80 border-slate-700/80 text-slate-300' },
+        failed: { icon: '❌', cls: 'bg-rose-950/80 border-rose-700/70 text-rose-200' },
+        skipped: { icon: '⏭', cls: 'bg-slate-900/50 border-slate-800 text-slate-500 line-through' },
+      };
+
+      const pills = plan.map(step => {
+        const sm = statusMeta[step.status] || statusMeta.planned;
+        const label = step.title || getAppStageMeta(step.stage).shortLabel;
+        const dt = step.date ? ` ${String(step.date).slice(5, 10)}` : '';
+        const tooltipParts = [label];
+        if (step.date) tooltipParts.push((ru ? 'Дата: ' : 'Date: ') + step.date);
+        if (step.follow_up_date) tooltipParts.push((ru ? 'Ждать ответ до: ' : 'Follow-up: ') + step.follow_up_date);
+        if (step.contact) tooltipParts.push((ru ? 'Контакт: ' : 'Contact: ') + step.contact);
+        if (step.notes) tooltipParts.push(step.notes);
+        return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] ${sm.cls}" title="${escapeHtml(tooltipParts.join(' | '))}">${sm.icon} ${escapeHtml(label)}${dt ? `<span class="font-mono text-[10px] opacity-80">${escapeHtml(dt)}</span>` : ''}${step.notes ? ' 💬' : ''}</span>`;
+      }).join('<span class="text-slate-600 text-[10px]">→</span>');
+
+      const stepsWithDetails = plan.filter(s => (s.notes || s.follow_up_date || s.contact) && s.status !== 'skipped');
+      const detailsHtml = stepsWithDetails.length > 0
+        ? `<div class="mt-1.5 space-y-1">
+            ${stepsWithDetails.map(s => {
+              const sm = statusMeta[s.status] || statusMeta.planned;
+              const lbl = s.title || getAppStageMeta(s.stage).shortLabel;
+              const bits = [];
+              if (s.follow_up_date) bits.push(`⏰ ${s.follow_up_date}`);
+              if (s.contact) bits.push(`📞 ${s.contact}`);
+              if (s.notes) bits.push(s.notes);
+              return `<div class="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800/70 rounded px-2 py-1"><span class="font-semibold text-slate-200">${sm.icon} ${escapeHtml(lbl)}:</span> <span class="text-slate-300">${escapeHtml(bits.join(' • '))}</span></div>`;
+            }).join('')}
+          </div>`
+        : '';
+
+      return `
+        <div class="pt-1.5 border-t border-slate-800/60">
+          <div class="flex flex-wrap items-center gap-1">
+            <span class="text-[11px] text-slate-400 mr-1">🗺️ ${ru ? 'Этапы:' : 'Stages:'}</span>
+            ${pills}
+          </div>
+          ${detailsHtml}
+        </div>
+      `;
+    }
+
+    function shiftModalFollowUpDays(days) {
+      const el = document.getElementById('modalCompanyStageFollowUpDateInput');
+      if (!el) return;
+      const d = new Date();
+      d.setDate(d.getDate() + Number(days || 0));
+      el.value = d.toISOString().slice(0, 10);
+    }
+
+    function clearModalFollowUpDate() {
+      const el = document.getElementById('modalCompanyStageFollowUpDateInput');
+      if (el) el.value = '';
+    }
+
+    const SYNCABLE_INTERVIEW_STAGES = new Set([
+      'ai_interview', 'hr_interview', 'test_task', 'tech_interview', 'final_interview', 'offer'
+    ]);
+
+    function getDefaultPlanTitle(stage) {
+      const ru = currentLang === 'ru';
+      const map = {
+        ai_interview: ru ? 'AI-интервью' : 'AI Interview',
+        hr_interview: ru ? 'HR-скрининг' : 'HR Screening',
+        test_task: ru ? 'Тестовое задание' : 'Test Task',
+        tech_interview: ru ? 'Техническое интервью' : 'Technical Interview',
+        final_interview: ru ? 'Финальное интервью' : 'Final Interview',
+        offer: ru ? 'Оффер / Обсуждение' : 'Offer Discussion',
+      };
+      return map[stage] || (ru ? 'Этап интервью' : 'Interview Stage');
+    }
+
+    function updateModalSyncBadge() {
+      const badge = document.getElementById('modalStageSyncBadge');
+      if (!badge) return;
+      if (modalInterviewPlan.length > 0) {
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    function addInterviewPlanStep(stage, defaultTitle, initialStatus = 'planned') {
+      const recDefault = (document.getElementById('modalCompanyStageFollowUpContactInput')?.value || '').trim();
+      modalInterviewPlan.push({
+        stage: stage || 'custom',
+        title: defaultTitle || getDefaultPlanTitle(stage),
+        status: initialStatus,
+        date: '',
+        follow_up_date: '',
+        contact: recDefault,
+        notes: '',
+      });
+      if (initialStatus === 'scheduled' || initialStatus === 'passed' || initialStatus === 'failed') {
+        syncTopStageFromPlan(modalInterviewPlan.length - 1);
+      } else {
+        renderModalInterviewPlan();
+      }
+    }
+
+    function removeInterviewPlanStep(idx) {
+      modalInterviewPlan.splice(idx, 1);
+      renderModalInterviewPlan();
+    }
+
+    function moveInterviewPlanStep(idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= modalInterviewPlan.length) return;
+      const tmp = modalInterviewPlan[idx];
+      modalInterviewPlan[idx] = modalInterviewPlan[target];
+      modalInterviewPlan[target] = tmp;
+      renderModalInterviewPlan();
+    }
+
+    function updateInterviewPlanField(idx, field, value) {
+      if (!modalInterviewPlan[idx]) return;
+      modalInterviewPlan[idx][field] = value;
+      if (field === 'status') {
+        syncTopStageFromPlan(idx);
+      }
+    }
+
+    function syncTopStageFromPlan(changedIdx = null) {
+      if (!Array.isArray(modalInterviewPlan) || modalInterviewPlan.length === 0) {
+        renderModalInterviewPlan();
+        return;
+      }
+
+      // Если пользователь отметил этап как "Пройден", автоматически переводим следующий "Предстоит" в "Назначено"
+      if (changedIdx !== null && modalInterviewPlan[changedIdx]?.status === 'passed') {
+        const nextStep = modalInterviewPlan[changedIdx + 1];
+        if (nextStep && nextStep.status === 'planned') {
+          nextStep.status = 'scheduled';
+        }
+      }
+
+      // 1. Если есть проваленный этап -> верхний статус = Отказ + заполняем "После какого этапа"
+      const failedSteps = modalInterviewPlan.filter(s => s.status === 'failed');
+      if (failedSteps.length > 0) {
+        const lastFailed = failedSteps[failedSteps.length - 1];
+        selectCompanyStageInModal('rejected_by_company', false);
+        const rejAfterEl = document.getElementById('modalCompanyStageRejectedAfterInput');
+        if (rejAfterEl) {
+          if (SYNCABLE_INTERVIEW_STAGES.has(lastFailed.stage)) {
+            rejAfterEl.value = lastFailed.stage;
+          } else {
+            // Для кастомного этапа ищем ближайший предыдущий стандартный или tech_interview
+            const prevStd = [...modalInterviewPlan].reverse().find(s => SYNCABLE_INTERVIEW_STAGES.has(s.stage) && (s.status === 'passed' || s.status === 'scheduled'));
+            rejAfterEl.value = prevStd ? prevStd.stage : 'tech_interview';
+          }
+        }
+        renderModalInterviewPlan();
+        return;
+      }
+
+      // 2. Ищем активный этап: последний "Назначено", иначе последний "Пройден"
+      const scheduledSteps = modalInterviewPlan.filter(s => s.status === 'scheduled');
+      const passedSteps = modalInterviewPlan.filter(s => s.status === 'passed');
+      const activeStep = scheduledSteps.length > 0
+        ? scheduledSteps[scheduledSteps.length - 1]
+        : (passedSteps.length > 0 ? passedSteps[passedSteps.length - 1] : null);
+
+      if (activeStep) {
+        if (SYNCABLE_INTERVIEW_STAGES.has(activeStep.stage)) {
+          selectCompanyStageInModal(activeStep.stage, false);
+        } else {
+          // Кастомный этап: сохраняем текущий этап интервью или переводим в tech_interview
+          const cur = companyStageTarget.stage;
+          if (!SYNCABLE_INTERVIEW_STAGES.has(cur)) {
+            selectCompanyStageInModal('tech_interview', false);
+          }
+        }
+      }
+
+      renderModalInterviewPlan();
+    }
+
+    function renderModalInterviewPlan() {
+      const container = document.getElementById('modalInterviewPlanList');
+      updateModalSyncBadge();
+      if (!container) return;
+      const ru = currentLang === 'ru';
+      if (!modalInterviewPlan.length) {
+        const curStage = companyStageTarget?.stage;
+        const quickSeedBtn = SYNCABLE_INTERVIEW_STAGES.has(curStage)
+          ? `<button type="button" onclick="addInterviewPlanStep('${curStage}', '${escapeJsArg(getDefaultPlanTitle(curStage))}', 'scheduled')" class="mt-1.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-950/90 hover:bg-indigo-900 text-indigo-200 border border-indigo-700/70 text-[11px] font-medium transition">➕ ${ru ? 'Добавить текущий этап' : 'Add current stage'} (${escapeHtml(getDefaultPlanTitle(curStage))})</button>`
+          : '';
+        container.innerHTML = `<div class="text-[11px] text-slate-500 italic py-1">${ru ? 'Этапы ещё не добавлены. Нажмите на кнопки выше (например, после HR-интервью), чтобы составить план.' : 'No stages added yet. Click the buttons above to lay out passed & upcoming interview stages.'}${quickSeedBtn ? `<div>${quickSeedBtn}</div>` : ''}</div>`;
+        return;
+      }
+
+      container.innerHTML = modalInterviewPlan.map((step, idx) => `
+        <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-[10px] font-mono text-slate-500 w-4">${idx + 1}.</span>
+            <input type="text" value="${escapeHtml(step.title || '')}"
+              oninput="updateInterviewPlanField(${idx}, 'title', this.value)"
+              placeholder="${ru ? 'Название этапа' : 'Stage title'}"
+              class="flex-1 min-w-[130px] px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:border-indigo-500" />
+            <select onchange="updateInterviewPlanField(${idx}, 'status', this.value)"
+              class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+              <option value="planned" ${step.status === 'planned' ? 'selected' : ''}>⬜ ${ru ? 'Предстоит' : 'Planned'}</option>
+              <option value="scheduled" ${step.status === 'scheduled' ? 'selected' : ''}>📅 ${ru ? 'Назначено' : 'Scheduled'}</option>
+              <option value="passed" ${step.status === 'passed' ? 'selected' : ''}>✅ ${ru ? 'Пройден' : 'Passed'}</option>
+              <option value="failed" ${step.status === 'failed' ? 'selected' : ''}>❌ ${ru ? 'Отказ' : 'Failed'}</option>
+              <option value="skipped" ${step.status === 'skipped' ? 'selected' : ''}>⏭ ${ru ? 'Пропущен' : 'Skipped'}</option>
+            </select>
+            <button type="button" onclick="moveInterviewPlanStep(${idx}, -1)" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]" title="Up">↑</button>
+            <button type="button" onclick="moveInterviewPlanStep(${idx}, 1)" class="px-1.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]" title="Down">↓</button>
+            <button type="button" onclick="removeInterviewPlanStep(${idx})" class="px-1.5 py-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 text-[10px]" title="Delete">✕</button>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">${ru ? 'Дата этапа' : 'Stage date'}</label>
+              <input type="date" value="${escapeHtml((step.date || '').slice(0, 10))}"
+                onchange="updateInterviewPlanField(${idx}, 'date', this.value)"
+                class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-amber-300/80 mb-0.5">${ru ? '⏰ Ждать ответ до' : '⏰ Follow-up date'}</label>
+              <input type="date" value="${escapeHtml((step.follow_up_date || '').slice(0, 10))}"
+                onchange="updateInterviewPlanField(${idx}, 'follow_up_date', this.value)"
+                class="w-full px-2 py-1 rounded bg-slate-900 border border-amber-800/60 text-[11px] text-white focus:outline-none focus:border-amber-500" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">${ru ? '📞 Кому писать / интервьюер' : '📞 Contact / Interviewer'}</label>
+              <input type="text" value="${escapeHtml(step.contact || '')}"
+                oninput="updateInterviewPlanField(${idx}, 'contact', this.value)"
+                placeholder="${ru ? 'Имя, @tg, email...' : 'Name, @tg, email...'}"
+                class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-white focus:outline-none focus:border-indigo-500" />
+            </div>
+          </div>
+          <input type="text" value="${escapeHtml(step.notes || '')}"
+            oninput="updateInterviewPlanField(${idx}, 'notes', this.value)"
+            placeholder="${ru ? 'Комментарий по этапу (формат, темы, впечатления, вопросы...)' : 'Stage comment (format, topics, impressions...)'}"
+            class="w-full px-2 py-1 rounded bg-slate-900 border border-slate-700 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500" />
+        </div>
+      `).join('');
+    }
+
     function openCompanyStageModal(jobId, overrideStage = null) {
       const job = (cachedJobs || []).find(j => j.job_id === jobId) || {};
       const company = job.company || 'Unknown';
@@ -3467,7 +3810,14 @@
       let stage = overrideStage || job.application_stage || 'applied';
       if (stage === 'interview') stage = 'hr_interview';
 
-      companyStageTarget = { job_id: jobId, company, title, stage };
+      companyStageTarget = {
+        job_id: jobId,
+        company,
+        title,
+        stage,
+        prev_stage: job.application_stage || 'applied',
+        rejected_after_stage: job.rejected_after_stage || '',
+      };
 
       const subEl = document.getElementById('modalCompanyStageSubtitle');
       if (subEl) subEl.textContent = `${title} @ ${company}`;
@@ -3496,6 +3846,24 @@
 
       const recruiterEl = document.getElementById('modalCompanyStageRecruiterInput');
       if (recruiterEl) recruiterEl.value = job.recruiter_contact || '';
+
+      const followUpDateEl = document.getElementById('modalCompanyStageFollowUpDateInput');
+      if (followUpDateEl) followUpDateEl.value = job.follow_up_date ? String(job.follow_up_date).slice(0, 10) : '';
+
+      const followUpContactEl = document.getElementById('modalCompanyStageFollowUpContactInput');
+      if (followUpContactEl) followUpContactEl.value = job.follow_up_contact || '';
+
+      const rejAfterEl = document.getElementById('modalCompanyStageRejectedAfterInput');
+      if (rejAfterEl) {
+        const defaultRas = job.rejected_after_stage
+          || (job.application_stage && job.application_stage !== 'rejected_by_company' && job.application_stage !== 'no_response' ? job.application_stage : 'applied');
+        rejAfterEl.value = defaultRas === 'interview' ? 'hr_interview' : defaultRas;
+      }
+
+      modalInterviewPlan = Array.isArray(job.interview_plan)
+        ? job.interview_plan.map(s => ({ ...s }))
+        : [];
+      renderModalInterviewPlan();
 
       const urlEl = document.getElementById('modalCompanyStageEmailUrlInput');
       if (urlEl) {
@@ -3531,7 +3899,8 @@
         }
       }
 
-      selectCompanyStageInModal(stage);
+      selectCompanyStageInModal(stage, false);
+      renderModalInterviewPlan();
 
       const modal = document.getElementById('companyStageModal');
       if (modal) {
@@ -3548,7 +3917,7 @@
       }
     }
 
-    function selectCompanyStageInModal(stage) {
+    function selectCompanyStageInModal(stage, syncPlan = true) {
       companyStageTarget.stage = stage;
       const inactiveCls = 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500';
       APP_STAGE_ORDER.forEach(key => {
@@ -3558,6 +3927,49 @@
           btn.className = `px-2.5 py-2 rounded-lg border text-xs text-left transition ${stage === key ? meta.modalActive : inactiveCls}`;
         }
       });
+      const rejAfterWrap = document.getElementById('modalRejectedAfterStageWrap');
+      if (rejAfterWrap) {
+        if (stage === 'rejected_by_company') {
+          rejAfterWrap.classList.remove('hidden');
+          if (syncPlan) {
+            const rejAfterEl = document.getElementById('modalCompanyStageRejectedAfterInput');
+            if (rejAfterEl) {
+              const failedStep = [...modalInterviewPlan].reverse().find(s => s.status === 'failed' && SYNCABLE_INTERVIEW_STAGES.has(s.stage));
+              const schedStep = [...modalInterviewPlan].reverse().find(s => s.status === 'scheduled' && SYNCABLE_INTERVIEW_STAGES.has(s.stage));
+              const passedStep = [...modalInterviewPlan].reverse().find(s => s.status === 'passed' && SYNCABLE_INTERVIEW_STAGES.has(s.stage));
+              const inferred = failedStep?.stage || schedStep?.stage || passedStep?.stage
+                || (companyStageTarget.prev_stage && companyStageTarget.prev_stage !== 'rejected_by_company' && companyStageTarget.prev_stage !== 'no_response' ? companyStageTarget.prev_stage : 'applied');
+              rejAfterEl.value = inferred === 'interview' ? 'hr_interview' : inferred;
+            }
+          }
+        } else {
+          rejAfterWrap.classList.add('hidden');
+        }
+      }
+
+      // Сверху -> вниз: при клике по этапу интервью вверху синхронизируем с планом (не создавая дублей)
+      if (syncPlan && SYNCABLE_INTERVIEW_STAGES.has(stage)) {
+        const existing = modalInterviewPlan.find(s => s.stage === stage);
+        if (existing) {
+          if (existing.status === 'planned') {
+            existing.status = 'scheduled';
+          }
+        } else {
+          const recDefault = (document.getElementById('modalCompanyStageFollowUpContactInput')?.value || '').trim();
+          modalInterviewPlan.push({
+            stage,
+            title: getDefaultPlanTitle(stage),
+            status: 'scheduled',
+            date: '',
+            follow_up_date: '',
+            contact: recDefault,
+            notes: '',
+          });
+        }
+        renderModalInterviewPlan();
+      } else if (syncPlan) {
+        renderModalInterviewPlan();
+      }
     }
 
     function setCompanyStageReasonPreset(text) {
@@ -3568,6 +3980,15 @@
     async function confirmCompanyStageModal() {
       if (!companyStageTarget.job_id) return;
       const val = id => (document.getElementById(id)?.value || '').trim();
+      const cleanedPlan = (modalInterviewPlan || []).map(s => ({
+        stage: s.stage || 'custom',
+        title: (s.title || '').trim(),
+        status: s.status || 'planned',
+        date: (s.date || '').trim() || null,
+        follow_up_date: (s.follow_up_date || '').trim() || null,
+        contact: (s.contact || '').trim() || null,
+        notes: (s.notes || '').trim() || null,
+      }));
       const extraFields = {
         company_reject_reason: val('modalCompanyStageReasonInput') || null,
         application_email_url: val('modalCompanyStageEmailUrlInput') || null,
@@ -3577,6 +3998,12 @@
         recruiter_contact: val('modalCompanyStageRecruiterInput') || null,
         apply_url: val('modalCompanyStageApplyUrlInput') || null,
         work_type: val('modalCompanyStageWorkTypeInput') || null,
+        follow_up_date: val('modalCompanyStageFollowUpDateInput') || null,
+        follow_up_contact: val('modalCompanyStageFollowUpContactInput') || null,
+        rejected_after_stage: companyStageTarget.stage === 'rejected_by_company'
+          ? (val('modalCompanyStageRejectedAfterInput') || null)
+          : null,
+        interview_plan: cleanedPlan,
       };
       await quickSetCompanyStage(companyStageTarget.job_id, companyStageTarget.stage, extraFields);
       closeCompanyStageModal();
@@ -4874,6 +5301,35 @@
           </div>
         `;
       }).join('');
+
+      // Отображаем разбивку "После какого этапа приходят отказы"
+      const rasWrap = document.getElementById('analyticsRejectedAfterWrap');
+      const rasList = data.rejected_after_stages || [];
+      if (rasWrap) {
+        if (rasList.length > 0) {
+          rasWrap.classList.remove('hidden');
+          const stageLabel = st => {
+            if (st === 'applied') return ru ? '📄 Скрининг CV (до интервью)' : '📄 CV Screen';
+            if (st === 'confirmed') return ru ? '📩 После подтверждения' : '📩 After Confirmation';
+            const m = getAppStageMeta(st);
+            return `${m.icon} ${m.label}`;
+          };
+          rasWrap.innerHTML = `
+            <div class="text-xs font-semibold text-slate-300">📍 ${ru ? 'После какого этапа приходят отказы:' : 'Rejections by stage reached:'}</div>
+            <div class="flex flex-wrap gap-1.5">
+              ${rasList.map(item => `
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950/80 border border-slate-800 text-xs text-slate-200">
+                  <span>${escapeHtml(stageLabel(item.stage))}</span>
+                  <strong class="font-mono text-rose-300">${item.count}</strong>
+                  <span class="font-mono text-[10px] text-slate-500">(${item.pct}%)</span>
+                </span>
+              `).join('')}
+            </div>
+          `;
+        } else {
+          rasWrap.classList.add('hidden');
+        }
+      }
     }
 
     function renderAnalyticsRejectReasons(data) {

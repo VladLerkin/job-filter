@@ -241,6 +241,17 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         d["application_stage_history"] = stage_history
         d.pop("application_stage_history_json", None)
 
+        interview_plan = []
+        if d.get("interview_plan_json"):
+            try:
+                parsed_plan = json.loads(d["interview_plan_json"])
+                if isinstance(parsed_plan, list):
+                    interview_plan = [x for x in parsed_plan if isinstance(x, dict)]
+            except Exception:
+                interview_plan = []
+        d["interview_plan"] = interview_plan
+        d.pop("interview_plan_json", None)
+
         comp_key = normalize_company_key(d.get("company"))
         ats_dom = (
             d.get("ats_domain")
@@ -337,6 +348,10 @@ def update_application_stage(
     recruiter_contact: object = _UNSET,
     apply_url: object = _UNSET,
     work_type: object = _UNSET,
+    follow_up_date: object = _UNSET,
+    follow_up_contact: object = _UNSET,
+    rejected_after_stage: object = _UNSET,
+    interview_plan: object = _UNSET,
 ) -> dict | None:
     from job_filter.llm.application_tracker import build_gmail_search_url
 
@@ -350,6 +365,13 @@ def update_application_stage(
             if generated:
                 email_url_arg = generated
 
+    plan_json_arg: object = _UNSET
+    if interview_plan is not _UNSET:
+        if isinstance(interview_plan, list):
+            plan_json_arg = json.dumps(interview_plan, ensure_ascii=False)
+        else:
+            plan_json_arg = None
+
     updated = jobs_repo.set_application_stage(
         conn,
         job_id=job_id,
@@ -362,6 +384,10 @@ def update_application_stage(
         recruiter_contact=recruiter_contact,
         apply_url=apply_url,
         work_type=work_type,
+        follow_up_date=follow_up_date,
+        follow_up_contact=follow_up_contact,
+        rejected_after_stage=rejected_after_stage,
+        interview_plan_json=plan_json_arg,
     )
     conn.commit()
     if updated <= 0:
@@ -374,6 +400,14 @@ def update_application_stage(
             job["application_stage_history"] = []
     elif job:
         job["application_stage_history"] = []
+    if job and job.get("interview_plan_json"):
+        try:
+            parsed_plan = json.loads(job["interview_plan_json"])
+            job["interview_plan"] = parsed_plan if isinstance(parsed_plan, list) else []
+        except Exception:
+            job["interview_plan"] = []
+    elif job:
+        job["interview_plan"] = []
     return job
 
 
@@ -404,6 +438,12 @@ def create_manual_application(conn: sqlite3.Connection, data: dict) -> dict:
         "personal_notes": (data.get("personal_notes") or "").strip() or None,
         "recruiter_contact": (data.get("recruiter_contact") or "").strip() or None,
         "application_email_url": (data.get("application_email_url") or "").strip() or None,
+        "follow_up_date": (data.get("follow_up_date") or "").strip() or None,
+        "follow_up_contact": (data.get("follow_up_contact") or "").strip() or None,
+        "rejected_after_stage": (data.get("rejected_after_stage") or "").strip() or None,
+        "interview_plan_json": json.dumps(data["interview_plan"], ensure_ascii=False)
+        if isinstance(data.get("interview_plan"), list)
+        else None,
     }
     created = jobs_repo.create_manual_application(conn, record)
     conn.commit()
@@ -412,6 +452,11 @@ def create_manual_application(conn: sqlite3.Connection, data: dict) -> dict:
     except Exception:
         created["application_stage_history"] = []
     created.pop("application_stage_history_json", None)
+    try:
+        created["interview_plan"] = json.loads(created.get("interview_plan_json") or "[]")
+    except Exception:
+        created["interview_plan"] = []
+    created.pop("interview_plan_json", None)
     return created
 
 
@@ -712,6 +757,7 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
     user_reject_counter: Counter[str] = Counter()
     company_reject_counter: Counter[str] = Counter()
     company_reject_examples: dict[str, list[dict[str, str]]] = {}
+    rejected_after_stage_counter: Counter[str] = Counter()
 
     for r in rows:
         u_status = r.get("user_status") or "new"
@@ -825,6 +871,16 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
                 c_reason = (r.get("company_reject_reason") or "").strip()
                 c_cat = categorize_company_reject_reason(c_reason)
                 company_reject_counter[c_cat] += 1
+                ras = (r.get("rejected_after_stage") or "").strip()
+                if not ras:
+                    ras = jobs_repo._infer_rejected_after_stage(
+                        None,
+                        r.get("application_stage_history_json"),
+                        r.get("interview_plan_json"),
+                    )
+                if ras == "interview":
+                    ras = "hr_interview"
+                rejected_after_stage_counter[ras] += 1
                 ex_list = company_reject_examples.setdefault(c_cat, [])
                 if len(ex_list) < 12:
                     # Для массовых списков компаний не дублируем длинную строку всех компаний
@@ -934,6 +990,11 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         "generic_pct": _pct(generic_cnt, summary["applied_rejected"]),
     }
 
+    rejected_after_stages = [
+        {"stage": st, "count": cnt, "pct": _pct(cnt, summary["applied_rejected"])}
+        for st, cnt in rejected_after_stage_counter.most_common()
+    ]
+
     return {
         "days": days,
         "cutoff_date": cutoff_date,
@@ -947,5 +1008,6 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         "user_reject_reasons": user_reject_reasons,
         "company_reject_reasons": company_reject_reasons,
         "company_reject_summary": company_reject_summary,
+        "rejected_after_stages": rejected_after_stages,
     }
 

@@ -41,6 +41,16 @@ ApplicationStageLiteral = Literal[
 ]
 
 
+class InterviewPlanStep(BaseModel):
+    stage: str = "custom"
+    title: str = ""
+    status: Literal["planned", "scheduled", "passed", "failed", "skipped"] = "planned"
+    date: str | None = None
+    follow_up_date: str | None = None
+    contact: str | None = None
+    notes: str | None = None
+
+
 class UpdateApplicationStageRequest(BaseModel):
     application_stage: ApplicationStageLiteral
     company_reject_reason: str | None = None
@@ -51,6 +61,10 @@ class UpdateApplicationStageRequest(BaseModel):
     recruiter_contact: str | None = None
     apply_url: str | None = None
     work_type: Literal["remote", "hybrid", "onsite", ""] | None = None
+    follow_up_date: str | None = None
+    follow_up_contact: str | None = None
+    rejected_after_stage: str | None = None
+    interview_plan: list[InterviewPlanStep] | None = None
 
 
 class CreateManualApplicationRequest(BaseModel):
@@ -67,6 +81,10 @@ class CreateManualApplicationRequest(BaseModel):
     personal_notes: str | None = None
     recruiter_contact: str | None = None
     application_email_url: str | None = None
+    follow_up_date: str | None = None
+    follow_up_contact: str | None = None
+    rejected_after_stage: str | None = None
+    interview_plan: list[InterviewPlanStep] | None = None
 
 
 class SyncTrackerRequest(BaseModel):

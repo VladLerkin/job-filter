@@ -15,6 +15,7 @@ _JOB_COLUMNS = (
     "application_stage", "company_reject_reason", "application_email_url", "application_updated_at",
     "applied_at", "expected_salary", "personal_notes", "recruiter_contact",
     "work_type", "application_stage_history_json",
+    "follow_up_date", "follow_up_contact", "rejected_after_stage", "interview_plan_json",
 )
 
 
@@ -199,6 +200,50 @@ def set_user_status(
     return cur.rowcount
 
 
+def _infer_rejected_after_stage(
+    prev_stage: str | None,
+    existing_history_json: str | None,
+    interview_plan_json: str | None,
+) -> str:
+    """Автоматически определяет этап, после которого пришёл отказ."""
+    plan: list[dict[str, Any]] = []
+    if interview_plan_json:
+        try:
+            parsed = json.loads(interview_plan_json)
+            if isinstance(parsed, list):
+                plan = [s for s in parsed if isinstance(s, dict)]
+        except Exception:
+            plan = []
+
+    # 1. Если в плане этапов явно отмечен проваленный этап (status == 'failed') — он самый точный
+    failed_steps = [s for s in plan if s.get("status") == "failed" and s.get("stage")]
+    if failed_steps:
+        return str(failed_steps[-1]["stage"])
+
+    # 2. Если предыдущая стадия не отказ и не no_response — берём её (кандидат был именно на этом этапе)
+    if prev_stage and prev_stage not in ("rejected_by_company", "no_response"):
+        return prev_stage
+
+    # 3. Если в плане есть пройденные этапы — берём последний пройденный
+    passed_steps = [s for s in plan if s.get("status") == "passed" and s.get("stage")]
+    if passed_steps:
+        return str(passed_steps[-1]["stage"])
+
+    # 4. Ищем в истории переходов последнюю не-отказную стадию
+    if existing_history_json:
+        try:
+            hist = json.loads(existing_history_json)
+            if isinstance(hist, list):
+                for item in reversed(hist):
+                    st = item.get("stage") if isinstance(item, dict) else None
+                    if st and st not in ("rejected_by_company", "no_response"):
+                        return str(st)
+        except Exception:
+            pass
+
+    return "applied"
+
+
 def set_application_stage(
     conn: sqlite3.Connection,
     job_id: str,
@@ -211,11 +256,16 @@ def set_application_stage(
     recruiter_contact: Any = _UNSET,
     apply_url: Any = _UNSET,
     work_type: Any = _UNSET,
+    follow_up_date: Any = _UNSET,
+    follow_up_contact: Any = _UNSET,
+    rejected_after_stage: Any = _UNSET,
+    interview_plan_json: Any = _UNSET,
 ) -> int:
-    """Обновляет этап отклика, заметки, детали и дописывает переход в историю стадий."""
+    """Обновляет этап отклика, заметки, план интервью, фоллоу-ап и дописывает переход в историю стадий."""
     existing = conn.execute(
         """
-        SELECT application_stage, applied_at, application_stage_history_json, company_reject_reason
+        SELECT application_stage, applied_at, application_stage_history_json, company_reject_reason,
+               rejected_after_stage, interview_plan_json
         FROM processed_jobs
         WHERE job_id = ?
         """,
@@ -283,6 +333,33 @@ def set_application_stage(
             set_clauses.append("is_remote = 1")
         elif wt == "onsite":
             set_clauses.append("is_remote = 0")
+    if follow_up_date is not _UNSET:
+        set_clauses.append("follow_up_date = ?")
+        params.append((follow_up_date or "").strip() or None)
+    if follow_up_contact is not _UNSET:
+        set_clauses.append("follow_up_contact = ?")
+        params.append((follow_up_contact or "").strip() or None)
+
+    effective_plan_json = existing["interview_plan_json"]
+    if interview_plan_json is not _UNSET:
+        effective_plan_json = interview_plan_json
+        set_clauses.append("interview_plan_json = ?")
+        params.append(interview_plan_json)
+
+    if rejected_after_stage is not _UNSET:
+        clean_ras = (rejected_after_stage or "").strip() or None
+        if clean_ras is None and application_stage == "rejected_by_company":
+            clean_ras = _infer_rejected_after_stage(
+                existing["application_stage"], existing_history, effective_plan_json
+            )
+        set_clauses.append("rejected_after_stage = ?")
+        params.append(clean_ras)
+    elif application_stage == "rejected_by_company" and not existing["rejected_after_stage"]:
+        inferred = _infer_rejected_after_stage(
+            existing["application_stage"], existing_history, effective_plan_json
+        )
+        set_clauses.append("rejected_after_stage = ?")
+        params.append(inferred)
 
     params.append(job_id)
     cur = conn.execute(
@@ -326,7 +403,8 @@ def list_applied_jobs(conn: sqlite3.Connection) -> list[dict]:
         SELECT job_id, site, location, is_remote, work_type, title, company, url, date_posted,
                processed_at, score, tier, user_status, apply_url, ats_domain,
                application_stage, company_reject_reason, application_email_url, application_updated_at,
-               applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json
+               applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json,
+               follow_up_date, follow_up_contact, rejected_after_stage, interview_plan_json
         FROM processed_jobs
         WHERE user_status = 'applied'
         ORDER BY COALESCE(applied_at, application_updated_at, processed_at) DESC
@@ -364,7 +442,8 @@ def list_all(conn: sqlite3.Connection, include_description: bool = False) -> lis
                    enrichment_json, score, tier, score_details_json, user_status,
                    apply_url, ats_domain, user_reject_reason,
                    application_stage, company_reject_reason, application_email_url, application_updated_at,
-                   applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json
+                   applied_at, expected_salary, personal_notes, recruiter_contact, application_stage_history_json,
+                   follow_up_date, follow_up_contact, rejected_after_stage, interview_plan_json
             FROM processed_jobs
             ORDER BY processed_at DESC
             """
