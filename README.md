@@ -30,9 +30,14 @@ irm https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install
 
 ### Usage & Updates
 
+The installer automatically creates a **Job Filter** shortcut on your Desktop — just double-click it to launch (it will auto-update and open your browser). You can also run it from the terminal:
+
 ```bash
 # Start Job Filter (automatically checks for updates & opens the UI in your browser)
 job-filter
+
+# Re-create the Desktop shortcut at any time
+job-filter install-shortcut
 
 # Start without checking for updates
 job-filter --no-update

@@ -33,10 +33,19 @@ echo "⬇️  Installing ${WHEEL_URL}..."
 uv tool install --force "${WHEEL_URL}"
 uv tool update-shell >/dev/null 2>&1 || true
 
+# 3. Create double-clickable Desktop shortcut
+JOB_FILTER_BIN="${HOME}/.local/bin/job-filter"
+if [ -x "${JOB_FILTER_BIN}" ]; then
+  "${JOB_FILTER_BIN}" install-shortcut || true
+elif command -v job-filter >/dev/null 2>&1; then
+  job-filter install-shortcut || true
+fi
+
 echo ""
 echo "✅ Job Filter installed!"
-echo "   Run:     job-filter"
-echo "   Upgrade: job-filter upgrade"
+echo "   Desktop: Double-click 'Job Filter' on your Desktop"
+echo "   CLI:     job-filter"
+echo "   Upgrade: job-filter upgrade (also runs automatically on startup)"
 echo "   Info:    job-filter info"
 echo ""
 echo "   (If 'job-filter' is not found yet, restart your terminal or add ~/.local/bin to PATH.)"

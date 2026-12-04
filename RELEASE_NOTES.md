@@ -1,5 +1,17 @@
 # Release Notes
 
+## v2.4.0
+**Release Date:** December 5, 2026
+
+### Features & UX
+- **Desktop Launcher Shortcut (`job_filter/cli.py`, `scripts/install.sh`, `scripts/install.ps1`):**
+  - Added `job-filter install-shortcut` to create a double-clickable **Job Filter** launcher on the user's Desktop (`Job Filter.command` on macOS, `Job Filter.lnk` on Windows, `Job Filter.desktop` on Linux).
+  - Updated `install.sh` and `install.ps1` to automatically create the Desktop shortcut during installation so users can launch Job Filter with a double-click without opening a terminal.
+
+### Maintenance
+- **GitHub Actions Runner Updates (`.github/workflows/release.yml`):**
+  - Upgraded `actions/checkout@v7`, `actions/setup-node@v7`, and `astral-sh/setup-uv@v10` to eliminate Node.js 20 deprecation warnings.
+
 ## v2.3.0
 **Release Date:** December 5, 2026
 

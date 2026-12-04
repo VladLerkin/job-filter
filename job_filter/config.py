@@ -61,7 +61,7 @@ _load_env_file(DATA_DIR / ".env")
 if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
     _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
 

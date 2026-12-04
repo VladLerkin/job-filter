@@ -355,6 +355,85 @@ def _cmd_import_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def _create_desktop_shortcut(desktop_dir: Path | None = None) -> Path:
+    """Creates a double-clickable desktop launcher for Job Filter on macOS, Windows, or Linux."""
+    desktop = desktop_dir or (Path.home() / "Desktop")
+    desktop.mkdir(parents=True, exist_ok=True)
+    exe = shutil.which("job-filter") or str(
+        Path.home() / ".local" / "bin" / ("job-filter.exe" if sys.platform == "win32" else "job-filter")
+    )
+
+    if sys.platform == "darwin":
+        shortcut = desktop / "Job Filter.command"
+        shortcut.write_text(
+            "#!/bin/zsh\n"
+            'export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"\n'
+            f'"{exe}"\n'
+            "EXIT_CODE=$?\n"
+            'if [ "$EXIT_CODE" -ne 0 ]; then\n'
+            '  echo ""\n'
+            '  echo "Job Filter exited with code $EXIT_CODE. Press any key to close..."\n'
+            "  read -k 1\n"
+            "fi\n",
+            encoding="utf-8",
+        )
+        shortcut.chmod(0o755)
+        return shortcut
+
+    if sys.platform == "win32":
+        lnk_path = desktop / "Job Filter.lnk"
+        ps_script = (
+            "$ws = New-Object -ComObject WScript.Shell; "
+            f'$sc = $ws.CreateShortcut("{lnk_path}"); '
+            f'$sc.TargetPath = "{exe}"; '
+            f'$sc.WorkingDirectory = "{Path.home()}"; '
+            '$sc.Description = "Launch Job Filter"; '
+            "$sc.Save()"
+        )
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if res.returncode == 0 and lnk_path.is_file():
+            return lnk_path
+        bat_path = desktop / "Job Filter.bat"
+        bat_path.write_text(
+            "@echo off\r\n"
+            'set "PATH=%USERPROFILE%\\.local\\bin;%USERPROFILE%\\.cargo\\bin;%PATH%"\r\n'
+            f'"{exe}"\r\n'
+            "if errorlevel 1 pause\r\n",
+            encoding="utf-8",
+        )
+        return bat_path
+
+    desktop_file = desktop / "Job Filter.desktop"
+    desktop_file.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Job Filter\n"
+        "Comment=Personal AI-powered job search workspace\n"
+        f"Exec={exe}\n"
+        "Terminal=true\n"
+        "Categories=Utility;\n",
+        encoding="utf-8",
+    )
+    desktop_file.chmod(0o755)
+    return desktop_file
+
+
+def _cmd_install_shortcut(args: argparse.Namespace) -> int:
+    target_dir = Path(args.dir).expanduser() if args.dir else None
+    try:
+        shortcut = _create_desktop_shortcut(desktop_dir=target_dir)
+    except Exception as exc:
+        print(f"❌ Failed to create desktop shortcut: {exc}", file=sys.stderr)
+        return 1
+    print(f"🖥️  Created desktop shortcut: {shortcut}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="job-filter",
@@ -411,6 +490,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Overwrite existing .env in the data directory if one is already present",
     )
     p_import.set_defaults(func=_cmd_import_db)
+
+    p_shortcut = sub.add_parser(
+        "install-shortcut",
+        help="Create a double-clickable 'Job Filter' launcher on the Desktop",
+    )
+    p_shortcut.add_argument(
+        "--dir",
+        default=None,
+        help="Custom directory for the shortcut (defaults to ~/Desktop)",
+    )
+    p_shortcut.set_defaults(func=_cmd_install_shortcut)
 
     return parser
 

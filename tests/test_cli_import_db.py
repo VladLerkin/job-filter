@@ -163,3 +163,18 @@ def test_auto_update_installs_and_reexecs_when_newer(monkeypatch):
     assert len(reexec_calls) == 1
     assert reexec_calls[0][0] == "/Users/test/.local/bin/job-filter"
     assert reexec_calls[0][2] == "1"
+
+
+def test_install_shortcut_macos(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.shutil, "which", lambda _name: "/Users/test/.local/bin/job-filter")
+
+    args = cli.build_parser().parse_args(["install-shortcut", "--dir", str(tmp_path)])
+    rc = args.func(args)
+
+    assert rc == 0
+    shortcut = tmp_path / "Job Filter.command"
+    assert shortcut.is_file()
+    content = shortcut.read_text(encoding="utf-8")
+    assert '"/Users/test/.local/bin/job-filter"' in content
+    assert (shortcut.stat().st_mode & 0o111) != 0

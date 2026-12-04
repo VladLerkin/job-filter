@@ -37,10 +37,19 @@ if ($LASTEXITCODE -ne 0) {
 
 uv tool update-shell 2>$null | Out-Null
 
+# 3. Create double-clickable Desktop shortcut
+$localBin = Join-Path $HOME ".local\bin\job-filter.exe"
+if (Test-Path $localBin) {
+    & $localBin install-shortcut
+} elseif (Get-Command job-filter -ErrorAction SilentlyContinue) {
+    job-filter install-shortcut
+}
+
 Write-Host ""
 Write-Host "Job Filter installed!" -ForegroundColor Green
-Write-Host "  Run:     job-filter"
-Write-Host "  Upgrade: job-filter upgrade"
+Write-Host "  Desktop: Double-click 'Job Filter' on your Desktop"
+Write-Host "  CLI:     job-filter"
+Write-Host "  Upgrade: job-filter upgrade (also runs automatically on startup)"
 Write-Host "  Info:    job-filter info"
 Write-Host ""
 Write-Host "  (If 'job-filter' is not recognized yet, restart PowerShell.)"
