@@ -152,9 +152,14 @@ export function ApplicationDrawer({
     setPlan((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const fillGmailLink = () => {
+  const openGmailLink = () => {
+    const trimmed = emailUrl.trim()
+    if (trimmed.includes('mail.google.com')) {
+      window.open(trimmed, '_blank', 'noopener,noreferrer')
+      return
+    }
     const query = encodeURIComponent(job.company || job.title || '')
-    setEmailUrl(`https://mail.google.com/mail/u/0/#search/${query}`)
+    window.open(`https://mail.google.com/mail/u/0/#search/${query}`, '_blank', 'noopener,noreferrer')
   }
 
   const handleSave = async () => {
@@ -231,7 +236,8 @@ export function ApplicationDrawer({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition"
                 >
-                  Письмо <ExternalLink className="w-3 h-3" />
+                  {emailUrl.includes('#search/') ? 'Поиск в Gmail' : 'Письмо'}{' '}
+                  <ExternalLink className="w-3 h-3" />
                 </a>
               )}
             </div>
@@ -477,14 +483,25 @@ export function ApplicationDrawer({
                   type="text"
                   value={emailUrl}
                   onChange={(e) => setEmailUrl(e.target.value)}
-                  placeholder="https://mail.google.com/..."
+                  placeholder="https://mail.google.com/mail/u/0/#all/... или https://calendly.com/..."
                   className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
                 />
+                {emailUrl.trim() && (
+                  <a
+                    href={emailUrl.trim()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Открыть ссылку в новой вкладке"
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1 shrink-0 transition"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
                 <button
                   type="button"
-                  onClick={fillGmailLink}
-                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
-                  title="Сгенерировать ссылку поиска письма в Gmail"
+                  onClick={openGmailLink}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0 transition"
+                  title="Открыть в Gmail (письмо или поиск по компании)"
                 >
                   <Mail className="w-3.5 h-3.5" /> Gmail
                 </button>

@@ -71,11 +71,23 @@ TRACKER_OUTPUT_EXAMPLE = """{
       "title": "Senior Software Engineer - Conversational AI",
       "stage": "ai_interview",
       "reason": "Приглашение пройти асинхронное AI-интервью на платформе Ribbon/HireVue",
-      "email_url": "https://mail.google.com/mail/u/0/#search/Glia",
+      "email_url": "https://mail.google.com/mail/u/0/#all/195a3b2c1d4e5f6a",
+      "thread_id": "195a3b2c1d4e5f6a",
       "email_subject": "Next step: AI Interview at Glia"
     }
   ]
 }"""
+
+
+def build_gmail_direct_url(thread_id: str | None = None, message_id: str | None = None) -> str | None:
+    """Формирует точную прямую ссылку на конкретное письмо/цепочку в Gmail по thread_id или message_id."""
+    raw = (thread_id or message_id or "").strip()
+    if not raw:
+        return None
+    # Берём только валидный идентификатор Gmail (hex/alphanumeric без пробелов и URL-мусора)
+    if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", raw):
+        return f"https://mail.google.com/mail/u/0/#all/{raw}"
+    return None
 
 
 def build_gmail_search_url(company: str | None, email_subject: str | None = None) -> str | None:
@@ -170,7 +182,7 @@ def build_gemini_tracker_prompt(
         f"{companies_block}\n"
         f"{skip_block}\n"
         f"Для каждой найденной компании укажи: Название компании | Вакансия | Статус (confirmed / ai_interview / hr_interview / test_task / tech_interview / final_interview / offer / rejected_by_company) | Причина отказа или детали приглашения на русском языке.\n"
-        f"ВАЖНО: Если пришло приглашение на любой этап интервью, тестовое или AI-скрининг, обязательно укажи прямую ссылку на это письмо в Gmail (или точную тему письма Subject и ссылку на платформу/Calendly из письма)."
+        f"ВАЖНО: Для каждого найденного письма (особенно приглашений на интервью, тестовое или AI-скрининг) обязательно укажи ТОЧНУЮ прямую ссылку на это письмо в Gmail вида https://mail.google.com/mail/u/0/#all/<thread_id> (или сам thread_id / message_id письма), а также прямую ссылку на Calendly / платформу интервью из текста письма, если она есть. Не подставляй вместо этого поисковую ссылку #search/..."
     )
 
 
@@ -213,7 +225,7 @@ def build_llm_sync_prompt(
             "   - `final_interview`: приглашение на финальное интервью.\n"
             "   - `offer`: получен оффер.\n"
             "   - `rejected_by_company`: компания прислала отказ. Обязательно укажи причину отказа на русском языке в поле `reason`.\n"
-            "   Для этапов интервью/тестового/оффера в `reason` укажи детали на русском языке, а в `email_url` / `email_subject` — ссылку на письмо/Calendly/портал и тему письма.\n"
+            "   Для этапов интервью/тестового/оффера в `reason` укажи детали на русском языке, а в `email_url` / `thread_id` / `email_subject` — точную прямую ссылку на письмо (`https://mail.google.com/mail/u/0/#all/<thread_id>`) или Calendly/портал, `thread_id` письма и его тему.\n"
             "3. Если для компании было несколько писем — выбирай наиболее продвинутый актуальный статус (`offer` > `final_interview` > `tech_interview` > `test_task` > `hr_interview` > `ai_interview` > `rejected_by_company` > `confirmed`).\n"
             "4. Сформировать общую краткую сводку на русском языке в поле `summary`.\n\n"
             f"Формат ответа — СТРОГО валидный JSON по образцу:\n{TRACKER_OUTPUT_EXAMPLE}\n\n"
@@ -261,6 +273,14 @@ def match_updates_to_applied_jobs(
         stage = normalize_stage(upd.get("stage") or upd.get("status"))
         reason = (upd.get("reason") or upd.get("details") or upd.get("note") or "").strip() or None
         raw_email_url = (upd.get("email_url") or upd.get("link") or upd.get("url") or "").strip() or None
+        thread_id = (
+            upd.get("thread_id")
+            or upd.get("gmail_thread_id")
+            or upd.get("message_id")
+            or upd.get("gmail_message_id")
+            or ""
+        )
+        thread_id = str(thread_id).strip() or None
         email_subject = (upd.get("email_subject") or upd.get("subject") or "").strip() or None
         jid = str(upd.get("job_id") or "").strip()
         comp_raw = (upd.get("company") or "").strip()
@@ -295,7 +315,13 @@ def match_updates_to_applied_jobs(
 
         for tj in target_jobs:
             t_id = str(tj["job_id"])
-            resolved_url = raw_email_url
+            direct_gmail_url = build_gmail_direct_url(thread_id)
+            if raw_email_url and "#search/" not in raw_email_url:
+                resolved_url = raw_email_url
+            elif direct_gmail_url:
+                resolved_url = direct_gmail_url
+            else:
+                resolved_url = raw_email_url
             if not resolved_url and (stage in ACTIVE_INTERVIEW_STAGES or stage == "offer" or email_subject):
                 resolved_url = build_gmail_search_url(tj.get("company") or comp_raw, email_subject)
 

@@ -27,6 +27,10 @@ const REJECT_PRESETS = [
     label: 'Английский C1/C2',
     value: 'Требуется слишком высокий уровень английского (C1/C2/Native)',
   },
+  {
+    label: 'Вакансия уже закрыта',
+    value: 'Вакансия уже закрыта / недоступна',
+  },
 ]
 
 interface RejectModalProps {

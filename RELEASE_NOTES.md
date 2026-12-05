@@ -1,5 +1,17 @@
 # Release Notes
 
+## v2.4.4
+**Release Date:** December 5, 2026
+
+### UI & Bug Fixes
+- **Working Gmail & Direct Link Buttons (`frontend/src/components/InterviewsView.tsx`, `frontend/src/components/ApplicationDrawer.tsx`):**
+  - Fixed the `Gmail` button next to the email/Calendly field so it actually opens Gmail in a new tab (using the exact email URL if present, or company search without overwriting existing Calendly/interview links).
+  - Added a direct `↗` open button next to the URL input and distinguished exact links (`Письмо / Ссылка`) from search fallbacks (`Поиск в Gmail`) in header pills.
+- **Direct Gmail Thread Links in Tracker Sync (`job_filter/llm/application_tracker.py`):**
+  - Updated `@job-application-tracker` prompts and JSON parsing (`build_gmail_direct_url`) to request and prefer exact direct Gmail URLs (`https://mail.google.com/mail/u/0/#all/<thread_id>`) via `thread_id`/`message_id`, falling back to `#search/...` only when no ID is available.
+- **New Reject Reason Preset (`frontend/src/components/RejectModal.tsx`):**
+  - Added the **«Вакансия уже закрыта»** preset to the Not Fit modal.
+
 ## v2.4.3
 **Release Date:** December 5, 2026
 
