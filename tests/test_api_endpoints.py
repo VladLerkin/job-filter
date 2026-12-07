@@ -1091,6 +1091,96 @@ def test_llm_status_endpoint(client, monkeypatch):
     assert res2.json()["path"] == "/usr/local/bin/agy"
 
 
+def test_sync_applied_tracker_upgrades_search_email_url_to_exact(client, monkeypatch):
+    from job_filter.db.connection import connect
+    from job_filter.llm import application_tracker
+    from job_filter.repositories import jobs_repo
+
+    monkeypatch.setattr(application_tracker, "run_agy", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("no llm")))
+
+    conn = connect()
+    try:
+        jobs_repo.replace_job(conn, {
+            "job_id": "email-upg-same",
+            "title": "AI Engineer",
+            "company": "Glia",
+            "user_status": "applied",
+            "application_stage": "ai_interview",
+            "application_email_url": "https://mail.google.com/mail/u/0/#search/Glia",
+            "matched": 1,
+            "score": 85,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "email-upg-skip",
+            "title": "Staff Backend",
+            "company": "Acme",
+            "user_status": "applied",
+            "application_stage": "tech_interview",
+            "application_email_url": "https://mail.google.com/mail/u/0/#search/Acme",
+            "matched": 1,
+            "score": 82,
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "email-keep-exact",
+            "title": "Lead Engineer",
+            "company": "BetaCorp",
+            "user_status": "applied",
+            "application_stage": "hr_interview",
+            "application_email_url": "https://calendly.com/betacorp/interview",
+            "matched": 1,
+            "score": 80,
+        })
+        conn.commit()
+    finally:
+        conn.close()
+
+    report_json = """{
+      "summary": "Обновлены точные ссылки",
+      "updates": [
+        {
+          "job_id": "email-upg-same",
+          "company": "Glia",
+          "stage": "ai_interview",
+          "thread_id": "195a3b2c1d4e5f6a"
+        },
+        {
+          "job_id": "email-upg-skip",
+          "company": "Acme",
+          "stage": "confirmed",
+          "email_url": "https://mail.google.com/mail/u/0/#all/19abcdef12345678"
+        },
+        {
+          "job_id": "email-keep-exact",
+          "company": "BetaCorp",
+          "stage": "tech_interview",
+          "email_url": "https://mail.google.com/mail/u/0/#search/BetaCorp"
+        }
+      ]
+    }"""
+
+    res = client.post(
+        "/api/jobs/applied-tracker/sync",
+        json={"report_text": report_json, "apply_updates": True},
+    )
+    assert res.status_code == 200
+
+    conn = connect()
+    try:
+        j_same = jobs_repo.get_job(conn, "email-upg-same")
+        assert j_same["application_email_url"] == "https://mail.google.com/mail/u/0/#all/195a3b2c1d4e5f6a"
+
+        j_skip = jobs_repo.get_job(conn, "email-upg-skip")
+        assert j_skip["application_stage"] == "tech_interview"  # stage NOT downgraded
+        assert j_skip["application_email_url"] == "https://mail.google.com/mail/u/0/#all/19abcdef12345678"
+
+        j_keep = jobs_repo.get_job(conn, "email-keep-exact")
+        assert j_keep["application_stage"] == "tech_interview"
+        assert j_keep["application_email_url"] == "https://calendly.com/betacorp/interview"  # exact link NOT overwritten by #search/
+    finally:
+        conn.close()
+
+
+
 
 
 

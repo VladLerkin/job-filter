@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.4.5
+**Release Date:** December 7, 2026
+
+### Bug Fixes & Improvements
+- **Upgrade Imprecise `#search/` Email Links During Tracker Sync (`job_filter/services/jobs_service.py`):**
+  - Added `_pick_better_email_url()` in `sync_applied_tracker`: re-importing an `@job-application-tracker` report with exact direct links (`#all/<thread_id>`, Calendly, etc.) now automatically replaces empty or `#search/...` fallback URLs even when the application stage is unchanged or already further along, without downgrading the stage or overwriting manual notes.
+  - Prevented `#search/...` fallback URLs from overwriting already-saved exact links during stage upgrades.
+  - Added unit test `test_sync_applied_tracker_upgrades_search_email_url_to_exact` in `tests/test_api_endpoints.py`.
+
 ## v2.4.4
 **Release Date:** December 5, 2026
 

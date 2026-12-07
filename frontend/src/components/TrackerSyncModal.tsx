@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Brain, Clipboard, Copy, ExternalLink, X } from 'lucide-react'
+import { Brain, Clipboard, Copy, ExternalLink, Mail, RefreshCw, X } from 'lucide-react'
 import { api } from '@/api/client'
-import type { TrackerSyncResponse } from '@/api/types'
+import type { GmailImapStatusResponse, TrackerSyncResponse } from '@/api/types'
 
 interface TrackerSyncModalProps {
   open: boolean
@@ -20,6 +20,9 @@ export function TrackerSyncModal({
   const [reportText, setReportText] = useState('')
   const [loadingPrompt, setLoadingPrompt] = useState(false)
   const [syncing, setSyncing] = useState(false)
+  const [syncingGmail, setSyncingGmail] = useState(false)
+  const [gmailStatus, setGmailStatus] = useState<GmailImapStatusResponse | null>(null)
+  const [gmailDays, setGmailDays] = useState(30)
   const [result, setResult] = useState<TrackerSyncResponse | null>(null)
 
   useEffect(() => {
@@ -31,6 +34,13 @@ export function TrackerSyncModal({
       .then((res) => setPromptText(res.prompt || ''))
       .catch(() => setPromptText(''))
       .finally(() => setLoadingPrompt(false))
+    api
+      .getGmailImapStatus()
+      .then((st) => {
+        setGmailStatus(st)
+        if (st.default_days) setGmailDays(st.default_days)
+      })
+      .catch(() => setGmailStatus(null))
   }, [open])
 
   if (!open) return null
@@ -79,6 +89,22 @@ export function TrackerSyncModal({
     }
   }
 
+  const runGmailSync = async () => {
+    setSyncingGmail(true)
+    try {
+      const res = await api.syncAppliedTrackerGmail(gmailDays)
+      setResult(res)
+      onToast(
+        `Gmail проверен (${res.emails_scanned ?? 0} писем, обновлено: ${res.updated_count ?? 0})`
+      )
+      onSynced()
+    } catch (e) {
+      onToast(`Ошибка Gmail IMAP: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setSyncingGmail(false)
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4"
@@ -106,6 +132,57 @@ export function TrackerSyncModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Auto Gmail IMAP Sync */}
+          <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-400" />
+                <span className="text-xs font-semibold text-emerald-200">
+                  Авто-синхронизация с Gmail (IMAP)
+                </span>
+                {gmailStatus?.configured && gmailStatus.email_masked && (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-900/50 text-emerald-300 border border-emerald-500/30">
+                    {gmailStatus.email_masked}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  value={gmailDays}
+                  onChange={(e) => setGmailDays(Number(e.target.value))}
+                  disabled={syncingGmail}
+                  className="px-2 py-1.5 rounded-lg bg-zinc-900 border border-zinc-700 text-xs text-zinc-200 focus:outline-none"
+                >
+                  <option value={7}>7 дней</option>
+                  <option value={14}>14 дней</option>
+                  <option value={30}>30 дней</option>
+                  <option value={60}>60 дней</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={runGmailSync}
+                  disabled={syncingGmail || syncing || (gmailStatus !== null && !gmailStatus.configured)}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncingGmail ? 'animate-spin' : ''}`} />
+                  {syncingGmail ? 'Проверяем Gmail...' : 'Синхронизировать с Gmail'}
+                </button>
+              </div>
+            </div>
+            {gmailStatus && !gmailStatus.configured ? (
+              <p className="text-[11px] text-amber-300/90 leading-relaxed">
+                Чтобы включить авто-проверку почты, добавьте{' '}
+                <code className="px-1 py-0.5 rounded bg-zinc-900 text-amber-200">GMAIL_EMAIL</code> и{' '}
+                <code className="px-1 py-0.5 rounded bg-zinc-900 text-amber-200">GMAIL_APP_PASSWORD</code> в{' '}
+                <code className="px-1 py-0.5 rounded bg-zinc-900 text-zinc-200">.env</code> проекта Job Filter.
+              </p>
+            ) : (
+              <p className="text-[11px] text-zinc-400">
+                Читает свежие письма напрямую по IMAP (не помечая прочитанными), сопоставляет с вашими Applied-вакансиями через ИИ и сохраняет прямые ссылки на письма.
+              </p>
+            )}
+          </div>
+
           {/* Step 1 */}
           <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -173,6 +250,11 @@ export function TrackerSyncModal({
               <div className="text-xs font-semibold text-emerald-200">
                 {result.summary || `Обновлено записей: ${result.updated_count ?? 0}`}
               </div>
+              {typeof result.emails_scanned === 'number' && (
+                <div className="text-[11px] text-zinc-400">
+                  Проверено писем: {result.emails_scanned} · Релевантных: {result.emails_matched_filter ?? 0} · Обновлено вакансий: {result.updated_count ?? 0}
+                </div>
+              )}
               {result.updates && result.updates.length > 0 && (
                 <div className="max-h-40 overflow-y-auto space-y-1">
                   {result.updates.map((u, i) => (
@@ -184,7 +266,7 @@ export function TrackerSyncModal({
                         {u.company} — {u.title}
                       </span>
                       <span className="font-mono text-emerald-300 shrink-0">
-                        {u.new_stage}
+                        {u.new_stage || u.stage}
                       </span>
                     </div>
                   ))}

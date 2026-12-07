@@ -93,6 +93,11 @@ class SyncTrackerRequest(BaseModel):
     apply_updates: bool = True
 
 
+class SyncGmailTrackerRequest(BaseModel):
+    days: int = 30
+    apply_updates: bool = True
+
+
 class CandidateProfileRequest(BaseModel):
     profile_text: str = ""
     cv_text: str = ""

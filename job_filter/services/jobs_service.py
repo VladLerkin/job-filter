@@ -478,6 +478,43 @@ def get_tracker_prompt(
     }
 
 
+def _is_gmail_search_url(url: str | None) -> bool:
+    u = (url or "").strip().lower()
+    return "mail.google.com" in u and "#search/" in u
+
+
+def _pick_better_email_url(
+    existing_url: str | None,
+    incoming_url: str | None,
+    *,
+    allow_replace_exact: bool = False,
+) -> object:
+    """Выбирает, стоит ли обновить `application_email_url` новой ссылкой из трекера.
+
+    - Никогда не затирает точную ссылку поисковым фолбэком `#search/...`.
+    - Всегда заменяет пустое поле или поисковую ссылку `#search/...` на точную ссылку.
+    - При `allow_replace_exact=True` (переход на более высокий этап) обновляет точную ссылку на новую точную.
+    """
+    inc = (incoming_url or "").strip()
+    if not inc:
+        return _UNSET
+    cur = (existing_url or "").strip()
+    if cur == inc:
+        return _UNSET
+    inc_is_search = _is_gmail_search_url(inc)
+    cur_is_search = _is_gmail_search_url(cur)
+
+    if not cur:
+        return inc
+    if cur_is_search and not inc_is_search:
+        return inc
+    if not cur_is_search and inc_is_search:
+        return _UNSET
+    if allow_replace_exact and not inc_is_search:
+        return inc
+    return _UNSET
+
+
 def _should_apply_tracker_stage(current_stage: str | None, incoming_stage: str) -> str:
     """Определяет, можно ли применить стадию из сверки с почтой поверх текущей стадии в БД.
 
@@ -540,19 +577,34 @@ def sync_applied_tracker(
 
             existing_job = applied_by_id.get(jid)
             cur_stage = (existing_job or {}).get("application_stage") or "applied"
+            existing_email = ((existing_job or {}).get("application_email_url") or "").strip()
             decision = _should_apply_tracker_stage(cur_stage, stage)
 
             if decision == "skip":
                 skipped_downgrade_count += 1
                 upd["skipped_downgrade"] = True
+                # Даже без смены стадии заменяем пустую/поисковую (#search/) ссылку на точную
+                email_arg = (
+                    _pick_better_email_url(existing_email, email_url, allow_replace_exact=False)
+                    if (email_url and not _is_gmail_search_url(email_url))
+                    else _UNSET
+                )
+                if email_arg is not _UNSET:
+                    updated_count += jobs_repo.set_application_stage(
+                        conn,
+                        job_id=jid,
+                        application_stage=cur_stage,
+                        company_reject_reason=_UNSET,
+                        application_email_url=email_arg,
+                    )
+                    upd["email_url_upgraded"] = True
                 continue
 
             if decision == "enrich_only":
-                # Не перезаписываем существующие ручные заметки/причину и ссылку на письмо
+                # Не перезаписываем существующие ручные заметки/причину, но поисковую ссылку #search/ заменяем на точную
                 existing_reason = ((existing_job or {}).get("company_reject_reason") or "").strip()
-                existing_email = ((existing_job or {}).get("application_email_url") or "").strip()
                 reason_arg = reason if (reason and not existing_reason) else _UNSET
-                email_arg = email_url if (email_url and not existing_email) else _UNSET
+                email_arg = _pick_better_email_url(existing_email, email_url, allow_replace_exact=False)
                 if reason_arg is _UNSET and email_arg is _UNSET:
                     continue
                 updated_count += jobs_repo.set_application_stage(
@@ -564,12 +616,13 @@ def sync_applied_tracker(
                 )
                 continue
 
+            email_arg = _pick_better_email_url(existing_email, email_url, allow_replace_exact=True)
             updated_count += jobs_repo.set_application_stage(
                 conn,
                 job_id=jid,
                 application_stage=stage,
                 company_reject_reason=reason if reason is not None else _UNSET,
-                application_email_url=email_url if email_url is not None else _UNSET,
+                application_email_url=email_arg,
             )
         conn.commit()
 
@@ -589,6 +642,80 @@ def sync_applied_tracker(
         "stage_counts": counts,
         "updates": updates,
     }
+
+
+def get_gmail_imap_status() -> dict:
+    from job_filter.services.gmail_imap import mask_email
+
+    email_addr, app_pw = config.get_gmail_imap_credentials()
+    configured = bool(email_addr and app_pw)
+    return {
+        "configured": configured,
+        "email_masked": mask_email(email_addr) if configured else None,
+        "default_days": config.GMAIL_IMAP_DAYS,
+    }
+
+
+def sync_applied_tracker_from_gmail(
+    conn: sqlite3.Connection,
+    *,
+    days: int | None = None,
+    apply_updates: bool = True,
+) -> dict:
+    from job_filter.services.gmail_imap import (
+        fetch_recent_gmail_messages,
+        filter_relevant_messages,
+        format_messages_as_report,
+    )
+
+    lookback_days = max(1, min(180, int(days or config.GMAIL_IMAP_DAYS)))
+    applied_jobs = jobs_repo.list_applied_jobs(conn)
+    if not applied_jobs:
+        return {
+            "summary": "В разделе Applied пока нет вакансий для сверки.",
+            "used_llm": False,
+            "applied_total": 0,
+            "matched_count": 0,
+            "updated_count": 0,
+            "skipped_downgrade_count": 0,
+            "stage_counts": {"confirmed": 0, "interview": 0, "offer": 0, "rejected_by_company": 0},
+            "updates": [],
+            "emails_scanned": 0,
+            "emails_matched_filter": 0,
+            "source": "gmail_imap",
+            "days": lookback_days,
+        }
+
+    messages = fetch_recent_gmail_messages(days=lookback_days)
+    relevant = filter_relevant_messages(messages, applied_jobs)
+
+    if not relevant:
+        return {
+            "summary": f"Проверено писем за {lookback_days} дн.: {len(messages)}. Релевантных писем по активным откликам не найдено.",
+            "used_llm": False,
+            "applied_total": len(applied_jobs),
+            "matched_count": 0,
+            "updated_count": 0,
+            "skipped_downgrade_count": 0,
+            "stage_counts": {"confirmed": 0, "interview": 0, "offer": 0, "rejected_by_company": 0},
+            "updates": [],
+            "emails_scanned": len(messages),
+            "emails_matched_filter": 0,
+            "source": "gmail_imap",
+            "days": lookback_days,
+        }
+
+    report_text = format_messages_as_report(relevant)
+    res = sync_applied_tracker(
+        conn,
+        report_text=report_text,
+        apply_updates=apply_updates,
+    )
+    res["emails_scanned"] = len(messages)
+    res["emails_matched_filter"] = len(relevant)
+    res["source"] = "gmail_imap"
+    res["days"] = lookback_days
+    return res
 
 
 def get_user_rejections(conn: sqlite3.Connection) -> list[dict]:

@@ -151,7 +151,17 @@ export interface TrackerSyncResponse {
   confirmed_count?: number
   rejected_count?: number
   interview_count?: number
-  updates?: TrackerSyncUpdateItem[]
+  emails_scanned?: number
+  emails_matched_filter?: number
+  source?: string
+  days?: number
+  updates?: (TrackerSyncUpdateItem & { stage?: string })[]
+}
+
+export interface GmailImapStatusResponse {
+  configured: boolean
+  email_masked: string | null
+  default_days: number
 }
 
 export interface HirifyFeedItem {

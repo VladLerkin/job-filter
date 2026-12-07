@@ -61,7 +61,7 @@ _load_env_file(DATA_DIR / ".env")
 if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
     _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.4.4"
+APP_VERSION = "2.4.5"
 GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
 
@@ -91,6 +91,27 @@ APIFY_API_KEY = os.getenv("APIFY_API_KEY") or os.getenv("APIFY_TOKEN") or ""
 APIFY_API_URL = os.getenv("APIFY_API_URL", "https://api.apify.com/v2")
 APIFY_UPWORK_ACTOR_ID = os.getenv("APIFY_UPWORK_ACTOR_ID", "blackfalcondata~upwork-scraper")
 UPWORK_PAYMENT_VERIFIED_ONLY = os.getenv("UPWORK_PAYMENT_VERIFIED_ONLY", "false").strip().lower() in ("1", "true", "yes")
+
+# --- Gmail IMAP (автосинхронизация статусов откликов) ---
+GMAIL_EMAIL = os.getenv("GMAIL_EMAIL", "").strip()
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+GMAIL_IMAP_HOST = os.getenv("GMAIL_IMAP_HOST", "imap.gmail.com").strip()
+GMAIL_IMAP_PORT = int(os.getenv("GMAIL_IMAP_PORT", "993"))
+GMAIL_IMAP_DAYS = max(1, int(os.getenv("GMAIL_IMAP_DAYS", "30")))
+GMAIL_IMAP_MAX_MESSAGES = max(10, int(os.getenv("GMAIL_IMAP_MAX_MESSAGES", "150")))
+
+
+def get_gmail_imap_credentials() -> tuple[str, str]:
+    """Возвращает (email, app_password), при необходимости дочитывая свежий .env без рестарта сервера."""
+    email_addr = os.getenv("GMAIL_EMAIL", "").strip() or GMAIL_EMAIL
+    app_pw = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip() or GMAIL_APP_PASSWORD
+    if not email_addr or not app_pw:
+        _load_env_file(DATA_DIR / ".env")
+        if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
+            _load_env_file(PROJECT_ROOT / ".env")
+        email_addr = os.getenv("GMAIL_EMAIL", "").strip()
+        app_pw = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
+    return email_addr, app_pw
 
 # --- Пороги скоринга ---
 TOP_SCORE_THRESHOLD = 70

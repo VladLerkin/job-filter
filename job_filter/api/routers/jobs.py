@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from job_filter.api.deps import get_db
 from job_filter.api.schemas import (
     CreateManualApplicationRequest,
+    SyncGmailTrackerRequest,
     SyncTrackerRequest,
     UpdateApplicationStageRequest,
     UpdateStatusRequest,
@@ -12,6 +13,7 @@ from job_filter.api.schemas import (
 from job_filter.llm.agy_client import LLMError
 from job_filter.repositories.jobs_repo import _UNSET
 from job_filter.services import jobs_service, skills_service
+from job_filter.services.gmail_imap import GmailImapError
 
 router = APIRouter(prefix="/api/jobs", tags=["jobs"])
 
@@ -174,6 +176,28 @@ def sync_applied_tracker_endpoint(
             skill_name=body.skill_name,
             apply_updates=body.apply_updates,
         )
+    except LLMError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.get("/applied-tracker/gmail-status")
+def get_applied_tracker_gmail_status():
+    return jobs_service.get_gmail_imap_status()
+
+
+@router.post("/applied-tracker/sync-gmail")
+def sync_applied_tracker_gmail_endpoint(
+    body: SyncGmailTrackerRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    try:
+        return jobs_service.sync_applied_tracker_from_gmail(
+            conn,
+            days=body.days,
+            apply_updates=body.apply_updates,
+        )
+    except GmailImapError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except LLMError as e:
         raise HTTPException(status_code=502, detail=str(e))
 

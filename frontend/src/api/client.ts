@@ -8,6 +8,7 @@ import type {
   FreeHireFacetsConfig,
   FreeHireFacetsResponse,
   GeoPreferences,
+  GmailImapStatusResponse,
   HirifyFeedsResponse,
   JobTab,
   JobsListResponse,
@@ -145,6 +146,18 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({
         report_text: reportText,
+        apply_updates: true,
+      }),
+    }),
+
+  getGmailImapStatus: () =>
+    request<GmailImapStatusResponse>('/api/jobs/applied-tracker/gmail-status'),
+
+  syncAppliedTrackerGmail: (days = 30) =>
+    request<TrackerSyncResponse>('/api/jobs/applied-tracker/sync-gmail', {
+      method: 'POST',
+      body: JSON.stringify({
+        days,
         apply_updates: true,
       }),
     }),
