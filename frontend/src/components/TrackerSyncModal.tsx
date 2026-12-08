@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Brain, Clipboard, Copy, ExternalLink, Mail, RefreshCw, X } from 'lucide-react'
+import { Brain, CheckCircle2, Clipboard, Copy, ExternalLink, Mail, RefreshCw, X } from 'lucide-react'
 import { api } from '@/api/client'
 import type { GmailImapStatusResponse, TrackerSyncResponse } from '@/api/types'
 
@@ -16,6 +16,7 @@ export function TrackerSyncModal({
   onSynced,
   onToast,
 }: TrackerSyncModalProps) {
+  const [mode, setMode] = useState<'gmail' | 'manual'>('gmail')
   const [promptText, setPromptText] = useState('')
   const [reportText, setReportText] = useState('')
   const [loadingPrompt, setLoadingPrompt] = useState(false)
@@ -27,6 +28,7 @@ export function TrackerSyncModal({
 
   useEffect(() => {
     if (!open) return
+    setMode('gmail')
     setResult(null)
     setLoadingPrompt(true)
     api
@@ -117,10 +119,12 @@ export function TrackerSyncModal({
         <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              Синхронизация откликов с почтой (@job-application-tracker)
+              Синхронизация откликов с почтой
             </h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Скопируйте промпт в Gemini и вставьте сводку — ИИ обновит статусы, отказы и интервью
+              {mode === 'gmail'
+                ? 'Проверяет свежие письма в Gmail и обновляет статусы, отказы и интервью'
+                : 'Скопируйте промпт в Gemini и вставьте сводку — ИИ обновит статусы, отказы и интервью'}
             </p>
           </div>
           <button
@@ -132,7 +136,36 @@ export function TrackerSyncModal({
         </div>
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
+          {/* Mode switcher */}
+          <div className="inline-flex p-1 rounded-xl bg-zinc-900 border border-zinc-800 gap-1">
+            <button
+              type="button"
+              onClick={() => setMode('gmail')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mode === 'gmail'
+                  ? 'bg-emerald-600/20 text-emerald-300 border border-emerald-500/30'
+                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5" />
+              Gmail (авто)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('manual')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mode === 'manual'
+                  ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/30'
+                  : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+              }`}
+            >
+              <Brain className="w-3.5 h-3.5" />
+              Вручную (Gemini)
+            </button>
+          </div>
+
           {/* Auto Gmail IMAP Sync */}
+          {mode === 'gmail' && (
           <div className="p-4 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -182,7 +215,11 @@ export function TrackerSyncModal({
               </p>
             )}
           </div>
+          )}
 
+          {/* Manual Gemini Sync */}
+          {mode === 'manual' && (
+          <>
           {/* Step 1 */}
           <div className="p-4 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -242,7 +279,20 @@ export function TrackerSyncModal({
               placeholder="Вставьте ответ из Gemini (текст, список или таблицу)..."
               className="w-full p-3 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 leading-relaxed focus:outline-none focus:border-emerald-500"
             />
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={runSync}
+                disabled={syncing || syncingGmail}
+                className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Brain className="w-3.5 h-3.5" />
+                {syncing ? 'Разбираем через ИИ...' : 'Разобрать и обновить'}
+              </button>
+            </div>
           </div>
+          </>
+          )}
 
           {/* Result */}
           {result && (
@@ -272,26 +322,25 @@ export function TrackerSyncModal({
                   ))}
                 </div>
               )}
+              <div className="pt-1 border-t border-emerald-500/20 flex items-center gap-1.5 text-[11px] text-emerald-300/90">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {(result.updated_count ?? 0) > 0
+                    ? 'Все изменения уже сохранены в базе — можно просто нажать «Закрыть».'
+                    : 'Синхронизация с базой завершена, новых изменений нет — можно просто нажать «Закрыть».'}
+                </span>
+              </div>
             </div>
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-zinc-800 flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 border-t border-zinc-800 flex items-center justify-end">
           <button
             type="button"
             onClick={onClose}
-            className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 cursor-pointer"
+            className="px-4 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium cursor-pointer"
           >
             Закрыть
-          </button>
-          <button
-            type="button"
-            onClick={runSync}
-            disabled={syncing}
-            className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Brain className="w-3.5 h-3.5" />
-            {syncing ? 'Разбираем через ИИ...' : 'Разобрать и обновить'}
           </button>
         </div>
       </div>

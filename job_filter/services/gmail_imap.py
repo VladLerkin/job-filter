@@ -14,6 +14,7 @@ from typing import Any
 
 from job_filter import config
 from job_filter.llm.application_tracker import _company_tokens
+from job_filter.utils.dedup import is_generic_company, normalize_company
 
 logger = logging.getLogger(__name__)
 
@@ -337,7 +338,7 @@ def filter_relevant_messages(
         if (j.get("application_stage") or "applied") == "rejected_by_company":
             continue
         comp = (j.get("company") or "").strip()
-        if not comp or comp.lower() in ("unknown", "confidential"):
+        if not comp or is_generic_company(normalize_company(comp)):
             continue
         tok = _company_tokens(comp)
         if len(tok) >= 3:

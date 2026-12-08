@@ -31,6 +31,10 @@ const REJECT_PRESETS = [
     label: 'Вакансия уже закрыта',
     value: 'Вакансия уже закрыта / недоступна',
   },
+  {
+    label: 'Форма с ошибками',
+    value: 'Форма с ошибками, невозможно заполнить форму',
+  },
 ]
 
 interface RejectModalProps {

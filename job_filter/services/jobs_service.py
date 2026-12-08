@@ -848,6 +848,8 @@ def categorize_user_reject_reason(reason: str | None) -> str:
         return "domain_company"
     if any(k in s for k in ("не доступна", "закрыта", "expired", "closed")):
         return "unavailable"
+    if any(k in s for k in ("форма", "ошибк", "заполн", "broken form", "form error")):
+        return "broken_form"
     if "no details" in s or "без указания" in s:
         return "no_reason"
     return "other"

@@ -848,6 +848,7 @@ def test_analytics_rejection_reasons_grouping(client):
     assert categorize_company_reject_reason(None) == "generic_template"
     assert categorize_user_reject_reason("Не подходит локация / гражданство") == "location"
     assert categorize_user_reject_reason("Не подходит технологический стек или опыт") == "stack"
+    assert categorize_user_reject_reason("Форма с ошибками, невозможно заполнить форму") == "broken_form"
 
     now_iso = datetime.now(timezone.utc).isoformat()
     conn = connect()

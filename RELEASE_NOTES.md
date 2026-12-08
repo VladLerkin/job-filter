@@ -1,5 +1,22 @@
 # Release Notes
 
+## v2.4.6
+**Release Date:** December 8, 2026
+
+### UI & Usability
+- **Streamlined Tracker Sync Dialog (`frontend/src/components/TrackerSyncModal.tsx`):**
+  - Added a mode switcher (**«Gmail (авто)»** / **«Вручную (Gemini)»**) so the dialog opens cleanly with only Gmail IMAP auto-sync by default, revealing the manual prompt & paste workflow only when switched.
+  - Moved the green **«Разобрать и обновить»** button directly under the response textarea and left only the **«Закрыть»** button in the modal footer.
+  - Added an explicit confirmation line at the bottom of the sync results indicating that all changes are already saved in the database and the user can simply close the dialog.
+- **New Reject Reason Preset (`frontend/src/components/RejectModal.tsx`, `job_filter/services/jobs_service.py`):**
+  - Added the **«Форма с ошибками»** preset to the Not Fit modal and mapped it to the `broken_form` analytics category.
+
+### Bug Fixes & Tracker Sync Accuracy
+- **Prevent False Email Fan-Out on Placeholder Companies (`job_filter/llm/application_tracker.py`, `job_filter/services/gmail_imap.py`, `tests/test_application_tracker.py`):**
+  - Excluded generic placeholder company names (`Hirify Employer`, `Confidential`, `Unknown`, `Upwork Client`, etc.) from heuristic/IMAP company-name matching and Gmail tracker prompts.
+  - Added canonical Gmail thread key deduplication (`_extract_canonical_email_key`) to block a single email from attaching to placeholder jobs when it already belongs to a real company or fans out across multiple anonymous postings.
+  - Added unit tests in `tests/test_application_tracker.py`.
+
 ## v2.4.5
 **Release Date:** December 7, 2026
 

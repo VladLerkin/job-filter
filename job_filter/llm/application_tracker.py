@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from job_filter import config
 from job_filter.llm.agy_client import LLMError, extract_json_object, run_agy
+from job_filter.utils.dedup import is_generic_company, normalize_company
 from job_filter.utils.urls import normalize_company_key
 
 logger = logging.getLogger(__name__)
@@ -90,13 +91,39 @@ def build_gmail_direct_url(thread_id: str | None = None, message_id: str | None 
     return None
 
 
+def _is_placeholder_company(company: str | None) -> bool:
+    """Возвращает True для обезличенных заглушек вроде Hirify Employer, Confidential, Unknown, Upwork Client."""
+    return is_generic_company(normalize_company(company))
+
+
+_GMAIL_DECIMAL_ID_RE = re.compile(r"(?:thread|msg)-f:(\d+)", re.IGNORECASE)
+_GMAIL_HEX_URL_RE = re.compile(
+    r"mail\.google\.com/mail/[^#]*#(?:all|inbox|sent|trash|spam|starred|search/[^/]+|label/[^/]+)/([0-9a-fA-F]{12,24})(?:[/?#]|$)",
+    re.IGNORECASE,
+)
+
+
+def _extract_canonical_email_key(email_url: str | None) -> str | None:
+    """Нормализует ссылку на письмо в канонический ключ (объединяет hex и decimal Gmail thread_id)."""
+    raw = (email_url or "").strip()
+    if not raw:
+        return None
+    m_dec = _GMAIL_DECIMAL_ID_RE.search(raw)
+    if m_dec:
+        return f"gmail:{format(int(m_dec.group(1)), 'x')}"
+    m_hex = _GMAIL_HEX_URL_RE.search(raw)
+    if m_hex:
+        return f"gmail:{m_hex.group(1).lower()}"
+    return f"url:{raw.lower()}"
+
+
 def build_gmail_search_url(company: str | None, email_subject: str | None = None) -> str | None:
     """Формирует прямую ссылку на поиск письма в веб-интерфейсе Gmail по теме или названию компании."""
     subj = (email_subject or "").strip()
     comp = (company or "").strip()
     if subj:
         query = f'subject:"{subj}"'
-    elif comp and comp.lower() not in ("unknown", "confidential"):
+    elif comp and not _is_placeholder_company(comp):
         query = f'"{comp}"'
     else:
         return None
@@ -145,7 +172,7 @@ def build_gemini_tracker_prompt(
 
     for j in applied_jobs:
         comp = (j.get("company") or "Unknown").strip()
-        if not comp or comp.lower() == "confidential":
+        if not comp or _is_placeholder_company(comp):
             continue
         stage = (j.get("application_stage") or "applied").strip()
         if stage == "rejected_by_company":
@@ -215,7 +242,10 @@ def build_llm_sync_prompt(
             "и список вакансий кандидата со статусом 'applied' из базы Job Filter.\n\n"
             "Твоя задача:\n"
             "1. Сопоставить компании и вакансии из отчёта со списком Applied-вакансий из базы (по названию компании и/или должности).\n"
-            "   Если в базе несколько вакансий одной и той же компании, а в отчёте не уточнена конкретная должность — верни обновления для всех подходящих job_id этой компании.\n"
+            "   Если в базе несколько вакансий одной и той же реальной компании, а в отчёте не уточнена конкретная должность — верни обновления для всех подходящих job_id этой компании.\n"
+            "   ВАЖНО: Названия-заглушки вроде `Hirify Employer`, `Confidential`, `Unknown`, `Stealth`, `Upwork Client` — это РАЗНЫЕ анонимные работодатели, а НЕ одна компания! "
+            "Для таких вакансий НИКОГДА не размножай одно письмо на несколько job_id и не сопоставляй их только по названию агрегатора/заглушки (например, «Hirify») — "
+            "обновляй конкретный job_id ТОЛЬКО при точном совпадении должности или ID вакансии, и только если это письмо не относится к другой конкретной компании из списка.\n"
             "2. Для каждой затронутой вакансии определить статус (`stage`):\n"
             "   - `confirmed`: компания прислала подтверждение получения резюме/отклика (и пока нет ни отказа, ни приглашения).\n"
             "   - `ai_interview`: приглашение пройти интервью с AI-ассистентом / асинхронный видео-скрининг (HireVue, Mercor, Ribbon и т.п.).\n"
@@ -289,15 +319,17 @@ def match_updates_to_applied_jobs(
         target_jobs: list[dict[str, Any]] = []
         if jid and jid in jobs_by_id:
             target_jobs.append(jobs_by_id[jid])
-        elif comp_raw:
+        elif comp_raw and not _is_placeholder_company(comp_raw):
             upd_key = normalize_company_key(comp_raw)
             upd_tok = _company_tokens(comp_raw)
             candidates = []
             for job in applied_jobs:
                 j_comp = job.get("company") or ""
+                if _is_placeholder_company(j_comp):
+                    continue
                 j_key = normalize_company_key(j_comp)
                 j_tok = _company_tokens(j_comp)
-                if not j_key or j_key == "confidential":
+                if not j_key:
                     continue
                 if j_key == upd_key or (j_tok and upd_tok and j_tok == upd_tok):
                     candidates.append(job)
@@ -348,7 +380,51 @@ def match_updates_to_applied_jobs(
                     "email_url": resolved_url,
                 }
 
-    return list(matched_by_job_id.values())
+    # Защита от ложного размножения одного письма на обезличенные вакансии (например, Hirify Employer):
+    # 1) если письмо уже принадлежит конкретной реальной компании в базе или в текущем батче — не крепим его к заглушке;
+    # 2) если одно и то же письмо прилипло сразу к >= 2 обезличенным вакансиям — это ошибочный fan-out, отбрасываем его.
+    real_email_keys: set[str] = set()
+    for job in applied_jobs:
+        if not _is_placeholder_company(job.get("company")):
+            ekey = _extract_canonical_email_key(job.get("application_email_url"))
+            if ekey:
+                real_email_keys.add(ekey)
+    for upd in matched_by_job_id.values():
+        if not _is_placeholder_company(upd.get("company")):
+            ekey = _extract_canonical_email_key(upd.get("email_url"))
+            if ekey:
+                real_email_keys.add(ekey)
+
+    placeholder_email_counts: dict[str, int] = {}
+    for upd in matched_by_job_id.values():
+        if _is_placeholder_company(upd.get("company")):
+            ekey = _extract_canonical_email_key(upd.get("email_url"))
+            if ekey:
+                placeholder_email_counts[ekey] = placeholder_email_counts.get(ekey, 0) + 1
+
+    filtered_updates: list[dict[str, Any]] = []
+    for upd in matched_by_job_id.values():
+        if _is_placeholder_company(upd.get("company")):
+            ekey = _extract_canonical_email_key(upd.get("email_url"))
+            if ekey and ekey in real_email_keys:
+                logger.warning(
+                    "Tracker sync: skipping placeholder job %s (%s) — email %s already belongs to a specific company",
+                    upd.get("job_id"),
+                    upd.get("company"),
+                    ekey,
+                )
+                continue
+            if ekey and placeholder_email_counts.get(ekey, 0) > 1:
+                logger.warning(
+                    "Tracker sync: skipping ambiguous fan-out of email %s onto placeholder job %s (%s)",
+                    ekey,
+                    upd.get("job_id"),
+                    upd.get("company"),
+                )
+                continue
+        filtered_updates.append(upd)
+
+    return filtered_updates
 
 
 def parse_tracker_report_heuristic(
@@ -406,7 +482,7 @@ def parse_tracker_report_heuristic(
         # Ищем упоминание любой компании из applied_jobs в строке
         for job in applied_jobs:
             comp = (job.get("company") or "").strip()
-            if not comp or comp.lower() in ("unknown", "confidential") or len(comp) < 2:
+            if not comp or _is_placeholder_company(comp) or len(comp) < 2:
                 continue
             comp_tok = _company_tokens(comp)
             # Проверяем вхождение названия компании или её основного токена
