@@ -1,5 +1,25 @@
 # Release Notes
 
+## v2.4.7
+**Release Date:** December 11, 2026
+
+### Bug Fixes & Tracker Sync Accuracy
+- **Reliable Gmail `rfc822msgid` Deep Links & Auto-Conversion (`job_filter/services/gmail_imap.py`, `job_filter/llm/application_tracker.py`, `job_filter/services/jobs_service.py`):**
+  - Switched Gmail IMAP sync to fetch `Message-ID` headers and generate durable `#search/rfc822msgid:...` links instead of legacy `#all/<hex_thread_id>` / `thread-f:` / `thread-a:` URLs that fail on cold loads in modern Gmail web.
+  - Added automatic IMAP resolution (`resolve_gmail_urls_via_imap`) during tracker sync and manual saves so any incoming `#all/<hex>` or `thread-f:<decimal>` Gmail URL is automatically converted to a working `rfc822msgid` link.
+  - Increased default `GMAIL_IMAP_MAX_MESSAGES` from `150` to `400` in `job_filter/config.py` so 30-day sync doesn't miss older replies in active inboxes.
+- **Subject-Based Vacancy Disambiguation (`job_filter/llm/application_tracker.py`):**
+  - Added `_narrow_candidates_by_role()` using meaningful token overlap across both `title` and `email_subject` (and TLD-stripping in `_company_tokens` so `Agentplace` and `Agentplace.io` match as one company) to bind each reply to the exact `job_id` when multiple vacancies exist at the same company.
+  - Updated tracker LLM prompt and fallback search URLs to include the role title when `email_subject` is absent.
+  - Added unit tests in `tests/test_application_tracker.py`.
+
+### UI & Usability
+- **Single Clear Email Link per Card (`frontend/src/components/InterviewsView.tsx`, `frontend/src/components/ApplicationDrawer.tsx`):**
+  - Removed redundant duplicate email/open buttons next to the email URL input, keeping one primary action button in the card header (`Письмо в Gmail`, `Поиск в Gmail`, `Ссылка на интервью`, or `Найти в Gmail`), with `rfc822msgid` links properly labeled as direct emails.
+- **Duplicate Company Filter & Cleanup in Applied (`frontend/src/components/AppliedView.tsx`, `frontend/src/components/ApplicationDrawer.tsx`):**
+  - Added a **«Дубли компаний»** filter toggle in the Applied toolbar and clickable **`×N`** badges on cards/rows for companies with multiple applications.
+  - Added an **«Убрать из откликов»** action in `ApplicationDrawer` to easily remove duplicate applications.
+
 ## v2.4.6
 **Release Date:** December 8, 2026
 

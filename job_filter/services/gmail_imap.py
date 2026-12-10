@@ -11,6 +11,7 @@ import logging
 import quopri
 import re
 from typing import Any
+from urllib.parse import quote
 
 from job_filter import config
 from job_filter.llm.application_tracker import _company_tokens
@@ -108,13 +109,39 @@ def decode_mime_header(value: str | None) -> str:
 
 
 def format_gmail_thread_hex(decimal_thrid: str | int | None) -> str | None:
-    """Конвертирует десятичный X-GM-THRID от Gmail IMAP в hex thread_id для прямой ссылки #all/<hex>."""
+    """Конвертирует десятичный X-GM-THRID от Gmail IMAP в hex thread_id."""
     if decimal_thrid is None:
         return None
     raw = str(decimal_thrid).strip()
     if not raw.isdigit():
         return None
     return format(int(raw), "x")
+
+
+def build_gmail_rfc822_url(
+    message_id: str | None,
+    *,
+    authuser: str | None = None,
+) -> str | None:
+    """Формирует надёжную ссылку на конкретное письмо в Gmail через оператор rfc822msgid.
+
+    В отличие от устаревшего `#all/<hex_thread_id>` (который часто не открывается в современном
+    веб-интерфейсе Gmail при «холодном» переходе из внешнего приложения), поиск по `rfc822msgid:`
+    всегда находит и открывает ровно нужное письмо/цепочку.
+    """
+    raw = (message_id or "").strip()
+    if not raw:
+        return None
+    # Берём первый угловой блок <...> если есть, иначе чистим пробелы
+    m = re.search(r"<([^<>\s]+)>", raw)
+    clean_id = m.group(1) if m else raw.strip("<>").strip()
+    if not clean_id or "@" not in clean_id:
+        return None
+    query = f"rfc822msgid:{clean_id}"
+    encoded_query = quote(query, safe="")
+    if authuser:
+        return f"https://mail.google.com/mail/?authuser={quote(authuser, safe='@')}#search/{encoded_query}"
+    return f"https://mail.google.com/mail/u/0/#search/{encoded_query}"
 
 
 def clean_body_snippet(raw_bytes: bytes, max_chars: int = 380) -> str:
@@ -253,7 +280,7 @@ def fetch_recent_gmail_messages(
 
         fetch_status, fetch_data = imap.fetch(
             id_set,
-            "(X-GM-THRID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)] BODY.PEEK[TEXT]<0.1400>)",
+            "(X-GM-THRID BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE MESSAGE-ID)] BODY.PEEK[TEXT]<0.1400>)",
         )
         if fetch_status != "OK" or not fetch_data:
             return []
@@ -281,6 +308,7 @@ def _parse_imap_fetch_data(fetch_data: list[Any]) -> list[dict[str, Any]]:
             "from": "",
             "subject": "",
             "date": "",
+            "message_id": None,
             "thread_id": None,
             "email_url": None,
             "snippet": "",
@@ -291,7 +319,8 @@ def _parse_imap_fetch_data(fetch_data: list[Any]) -> list[dict[str, Any]]:
         if m and not target.get("thread_id"):
             thrid_hex = format_gmail_thread_hex(m.group(1).decode("ascii"))
             target["thread_id"] = thrid_hex
-            target["email_url"] = f"https://mail.google.com/mail/u/0/#all/{thrid_hex}" if thrid_hex else None
+            if thrid_hex and not target.get("email_url"):
+                target["email_url"] = f"https://mail.google.com/mail/u/0/#all/{thrid_hex}"
 
     for item in fetch_data:
         if isinstance(item, tuple) and len(item) >= 2:
@@ -310,6 +339,12 @@ def _parse_imap_fetch_data(fetch_data: list[Any]) -> list[dict[str, Any]]:
                 current["from"] = decode_mime_header(msg_obj.get("From"))
                 current["subject"] = decode_mime_header(msg_obj.get("Subject"))
                 current["date"] = _parse_date_iso(msg_obj.get("Date"))
+                raw_msgid = (msg_obj.get("Message-ID") or "").strip()
+                if raw_msgid:
+                    current["message_id"] = raw_msgid
+                    rfc_url = build_gmail_rfc822_url(raw_msgid)
+                    if rfc_url:
+                        current["email_url"] = rfc_url
             elif b"BODY[TEXT]" in meta:
                 current["snippet"] = clean_body_snippet(payload)
         elif isinstance(item, bytes):
@@ -388,3 +423,108 @@ def format_messages_as_report(messages: list[dict[str, Any]]) -> str:
         if snippet:
             lines.append(f"   Snippet: {snippet}")
     return "\n".join(lines)
+
+
+_GMAIL_URL_THRID_HEX_RE = re.compile(
+    r"mail\.google\.com/mail/[^#]*#(?:all|inbox|sent|trash|spam|starred|label/[^/]+)/([0-9a-fA-F]{12,24})(?:[/?#]|$)",
+    re.IGNORECASE,
+)
+_GMAIL_URL_THRID_DEC_RE = re.compile(r"(?:thread|msg)-f:(\d+)", re.IGNORECASE)
+_GMAIL_URL_AUTHUSER_RE = re.compile(r"[?&]authuser=([^&#]+)", re.IGNORECASE)
+
+
+def extract_gmail_thrid_decimal(url: str | None) -> str | None:
+    """Извлекает десятичный X-GM-THRID из Gmail-ссылки вида #all/<hex> или #all/thread-f:<dec>."""
+    raw = (url or "").strip()
+    if not raw or "mail.google.com" not in raw.lower():
+        return None
+    if "rfc822msgid" in raw.lower():
+        return None
+    m_dec = _GMAIL_URL_THRID_DEC_RE.search(raw)
+    if m_dec:
+        return m_dec.group(1)
+    m_hex = _GMAIL_URL_THRID_HEX_RE.search(raw)
+    if m_hex:
+        try:
+            return str(int(m_hex.group(1), 16))
+        except ValueError:
+            return None
+    return None
+
+
+def resolve_gmail_urls_via_imap(
+    urls: list[str],
+    *,
+    email_address: str | None = None,
+    app_password: str | None = None,
+    host: str = config.GMAIL_IMAP_HOST,
+    port: int = config.GMAIL_IMAP_PORT,
+) -> dict[str, str]:
+    """Конвертирует список Gmail-ссылок (#all/<hex> или thread-f:<dec>) в надёжные #search/rfc822msgid:... через IMAP."""
+    from urllib.parse import unquote
+
+    to_resolve: list[tuple[str, str, str | None]] = []
+    seen: set[str] = set()
+    for u in urls:
+        raw = (u or "").strip()
+        if not raw or raw in seen:
+            continue
+        seen.add(raw)
+        dec = extract_gmail_thrid_decimal(raw)
+        if dec:
+            m_auth = _GMAIL_URL_AUTHUSER_RE.search(raw)
+            authuser = unquote(m_auth.group(1)).strip() if m_auth else None
+            to_resolve.append((raw, dec, authuser))
+
+    if not to_resolve:
+        return {}
+
+    cfg_email, cfg_pw = config.get_gmail_imap_credentials()
+    user = (email_address or cfg_email or "").strip()
+    password = (app_password or cfg_pw or "").replace(" ", "").strip()
+    if not user or not password:
+        return {}
+
+    resolved: dict[str, str] = {}
+    imap: imaplib.IMAP4_SSL | None = None
+    try:
+        imap = imaplib.IMAP4_SSL(host, port, timeout=20)
+        imap.login(user, password)
+        _select_all_mail_mailbox(imap)
+
+        thrid_cache: dict[str, str | None] = {}
+        for orig_url, dec_thrid, authuser in to_resolve:
+            if dec_thrid not in thrid_cache:
+                msg_id: str | None = None
+                try:
+                    st, data = imap.search(None, "X-GM-THRID", dec_thrid)
+                    ids = data[0].split() if st == "OK" and data and data[0] else []
+                    if ids:
+                        st2, fdata = imap.fetch(ids[-1], "(BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])")
+                        if st2 == "OK" and fdata:
+                            for item in fdata:
+                                if isinstance(item, tuple) and len(item) >= 2:
+                                    msg_obj = email.message_from_bytes(item[1])
+                                    cand = (msg_obj.get("Message-ID") or "").strip()
+                                    if cand:
+                                        msg_id = cand
+                                        break
+                except Exception as e:
+                    logger.debug("Failed to resolve X-GM-THRID %s via IMAP: %s", dec_thrid, e)
+                thrid_cache[dec_thrid] = msg_id
+
+            msgid = thrid_cache.get(dec_thrid)
+            if msgid:
+                new_url = build_gmail_rfc822_url(msgid, authuser=authuser)
+                if new_url:
+                    resolved[orig_url] = new_url
+    except Exception as e:
+        logger.warning("Could not resolve Gmail thread URLs via IMAP: %s", e)
+    finally:
+        if imap is not None:
+            try:
+                imap.logout()
+            except Exception:
+                pass
+
+    return resolved

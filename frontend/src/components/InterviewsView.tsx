@@ -462,20 +462,40 @@ export function InterviewsView({
                         ATS форма <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
-                    {emailUrl && (
+                    {emailUrl.trim() ? (
                       <a
-                        href={emailUrl}
+                        href={emailUrl.trim()}
                         target="_blank"
                         rel="noopener noreferrer"
                         title={
-                          emailUrl.includes('#search/')
-                            ? 'Открыть поиск писем в Gmail (вставьте точную ссылку на письмо в поле ниже)'
-                            : 'Открыть письмо / ссылку на интервью'
+                          emailUrl.includes('#search/') && !emailUrl.includes('rfc822msgid')
+                            ? 'Открыть поиск писем в Gmail (можно вставить точную ссылку на письмо ниже)'
+                            : emailUrl.includes('mail.google.com')
+                              ? 'Открыть письмо в Gmail'
+                              : 'Открыть ссылку на интервью / Calendly'
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition"
                       >
-                        {emailUrl.includes('#search/') ? 'Поиск в Gmail' : 'Письмо / Ссылка'}{' '}
+                        <Mail className="w-3 h-3" />
+                        {emailUrl.includes('#search/') && !emailUrl.includes('rfc822msgid')
+                          ? 'Поиск в Gmail'
+                          : emailUrl.includes('mail.google.com')
+                            ? 'Письмо в Gmail'
+                            : 'Ссылка на интервью'}{' '}
                         <ExternalLink className="w-3 h-3" />
+                      </a>
+                    ) : (
+                      <a
+                        href={`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(
+                          selectedJob.company || selectedJob.title || ''
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Найти письма по этой компании в Gmail"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-[11px] font-medium transition"
+                      >
+                        <Mail className="w-3 h-3" />
+                        Найти в Gmail <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
                     {selectedJob.applied_at && (
@@ -732,36 +752,19 @@ export function InterviewsView({
                         placeholder="https://mail.google.com/mail/u/0/#all/... или https://calendly.com/..."
                         className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
                       />
-                      {emailUrl.trim() && (
+                      {emailUrl.trim() && !emailUrl.includes('mail.google.com') && (
                         <a
-                          href={emailUrl.trim()}
+                          href={`https://mail.google.com/mail/u/0/#search/${encodeURIComponent(
+                            selectedJob.company || selectedJob.title || ''
+                          )}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="Открыть ссылку в новой вкладке"
-                          className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1 shrink-0 transition"
+                          title="Найти переписку по компании в Gmail"
+                          className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 shrink-0 transition"
                         >
-                          <ExternalLink className="w-3.5 h-3.5" />
+                          <Mail className="w-3.5 h-3.5" /> Gmail
                         </a>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const trimmed = emailUrl.trim()
-                          if (trimmed.includes('mail.google.com')) {
-                            window.open(trimmed, '_blank', 'noopener,noreferrer')
-                            return
-                          }
-                          const q = encodeURIComponent(
-                            selectedJob.company || selectedJob.title || ''
-                          )
-                          const gmailUrl = `https://mail.google.com/mail/u/0/#search/${q}`
-                          window.open(gmailUrl, '_blank', 'noopener,noreferrer')
-                        }}
-                        title="Открыть в Gmail (письмо или поиск по компании)"
-                        className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0 transition"
-                      >
-                        <Mail className="w-3.5 h-3.5" /> Gmail
-                      </button>
                     </div>
                   </div>
                 </div>

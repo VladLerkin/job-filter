@@ -7,7 +7,10 @@ import sqlite3
 import uuid
 
 from job_filter import config
-from job_filter.llm.application_tracker import ACTIVE_INTERVIEW_STAGES
+from job_filter.llm.application_tracker import (
+    ACTIVE_INTERVIEW_STAGES,
+    normalize_gmail_email_url,
+)
 from job_filter.repositories import blacklist_repo, jobs_repo
 from job_filter.repositories.jobs_repo import _UNSET
 from job_filter.services.blacklist_service import last_opened_tracker
@@ -253,6 +256,13 @@ def list_jobs(conn: sqlite3.Connection, tab: str = "actionable") -> dict:
         d["interview_plan"] = interview_plan
         d.pop("interview_plan_json", None)
 
+        if d.get("application_email_url"):
+            d["application_email_url"] = normalize_gmail_email_url(
+                d["application_email_url"],
+                company=d.get("company"),
+                title=d.get("title"),
+            )
+
         comp_key = normalize_company_key(d.get("company"))
         ats_dom = (
             d.get("ats_domain")
@@ -357,12 +367,28 @@ def update_application_stage(
     from job_filter.llm.application_tracker import build_gmail_search_url
 
     email_url_arg = application_email_url
+    job_for_norm = None
+    if email_url_arg is not _UNSET and isinstance(email_url_arg, str) and email_url_arg.strip():
+        job_for_norm = jobs_repo.get_job(conn, job_id)
+        email_url_arg = normalize_gmail_email_url(
+            email_url_arg,
+            company=(job_for_norm or {}).get("company"),
+            title=(job_for_norm or {}).get("title"),
+        )
+        if email_url_arg:
+            from job_filter.services.gmail_imap import (
+                extract_gmail_thrid_decimal,
+                resolve_gmail_urls_via_imap,
+            )
+            if extract_gmail_thrid_decimal(email_url_arg):
+                imap_map = resolve_gmail_urls_via_imap([email_url_arg])
+                email_url_arg = imap_map.get(email_url_arg, email_url_arg)
     if (email_url_arg is _UNSET or not email_url_arg) and (
         application_stage in ACTIVE_INTERVIEW_STAGES or application_stage == "offer"
     ):
-        job = jobs_repo.get_job(conn, job_id)
+        job = job_for_norm or jobs_repo.get_job(conn, job_id)
         if job and not job.get("application_email_url"):
-            generated = build_gmail_search_url(job.get("company"))
+            generated = build_gmail_search_url(job.get("company"), title=job.get("title"))
             if generated:
                 email_url_arg = generated
 
@@ -438,7 +464,10 @@ def create_manual_application(conn: sqlite3.Connection, data: dict) -> dict:
         "company_reject_reason": (data.get("company_reject_reason") or "").strip() or None,
         "personal_notes": (data.get("personal_notes") or "").strip() or None,
         "recruiter_contact": (data.get("recruiter_contact") or "").strip() or None,
-        "application_email_url": (data.get("application_email_url") or "").strip() or None,
+        "application_email_url": normalize_gmail_email_url(
+            data.get("application_email_url"),
+            company=company,
+        ),
         "follow_up_date": (data.get("follow_up_date") or "").strip() or None,
         "follow_up_contact": (data.get("follow_up_contact") or "").strip() or None,
         "rejected_after_stage": (data.get("rejected_after_stage") or "").strip() or None,
@@ -480,7 +509,12 @@ def get_tracker_prompt(
 
 def _is_gmail_search_url(url: str | None) -> bool:
     u = (url or "").strip().lower()
-    return "mail.google.com" in u and "#search/" in u
+    return "mail.google.com" in u and "#search/" in u and "rfc822msgid" not in u
+
+
+def _is_gmail_rfc822_url(url: str | None) -> bool:
+    u = (url or "").strip().lower()
+    return "mail.google.com" in u and "rfc822msgid" in u
 
 
 def _pick_better_email_url(
@@ -492,7 +526,7 @@ def _pick_better_email_url(
     """Выбирает, стоит ли обновить `application_email_url` новой ссылкой из трекера.
 
     - Никогда не затирает точную ссылку поисковым фолбэком `#search/...`.
-    - Всегда заменяет пустое поле или поисковую ссылку `#search/...` на точную ссылку.
+    - Всегда заменяет пустое поле, поисковую ссылку `#search/...` или устаревший `#all/<hex>` на `rfc822msgid`.
     - При `allow_replace_exact=True` (переход на более высокий этап) обновляет точную ссылку на новую точную.
     """
     inc = (incoming_url or "").strip()
@@ -510,6 +544,8 @@ def _pick_better_email_url(
         return inc
     if not cur_is_search and inc_is_search:
         return _UNSET
+    if _is_gmail_rfc822_url(inc) and not _is_gmail_rfc822_url(cur):
+        return inc
     if allow_replace_exact and not inc_is_search:
         return inc
     return _UNSET
@@ -564,6 +600,25 @@ def sync_applied_tracker(
         skill_name=skill_name,
     )
     updates = result.get("updates") or []
+
+    # Автоматически конвертируем любые устаревшие #all/<hex> / thread-f:<dec> ссылки в надёжный rfc822msgid через IMAP
+    if updates:
+        from job_filter.services.gmail_imap import (
+            extract_gmail_thrid_decimal,
+            resolve_gmail_urls_via_imap,
+        )
+
+        raw_urls_to_resolve = [
+            u["email_url"]
+            for u in updates
+            if u.get("email_url") and extract_gmail_thrid_decimal(u["email_url"])
+        ]
+        if raw_urls_to_resolve:
+            imap_resolved = resolve_gmail_urls_via_imap(raw_urls_to_resolve)
+            for u in updates:
+                if u.get("email_url") in imap_resolved:
+                    u["email_url"] = imap_resolved[u["email_url"]]
+
     updated_count = 0
     skipped_downgrade_count = 0
     if apply_updates and updates:
@@ -577,7 +632,19 @@ def sync_applied_tracker(
 
             existing_job = applied_by_id.get(jid)
             cur_stage = (existing_job or {}).get("application_stage") or "applied"
-            existing_email = ((existing_job or {}).get("application_email_url") or "").strip()
+            existing_email = (
+                normalize_gmail_email_url(
+                    (existing_job or {}).get("application_email_url"),
+                    company=(existing_job or {}).get("company"),
+                    title=(existing_job or {}).get("title"),
+                )
+                or ""
+            )
+            email_url = normalize_gmail_email_url(
+                email_url,
+                company=(existing_job or {}).get("company"),
+                title=(existing_job or {}).get("title"),
+            )
             decision = _should_apply_tracker_stage(cur_stage, stage)
 
             if decision == "skip":

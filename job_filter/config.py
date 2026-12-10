@@ -61,7 +61,7 @@ _load_env_file(DATA_DIR / ".env")
 if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
     _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.4.6"
+APP_VERSION = "2.4.7"
 GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
 
@@ -98,7 +98,7 @@ GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip(
 GMAIL_IMAP_HOST = os.getenv("GMAIL_IMAP_HOST", "imap.gmail.com").strip()
 GMAIL_IMAP_PORT = int(os.getenv("GMAIL_IMAP_PORT", "993"))
 GMAIL_IMAP_DAYS = max(1, int(os.getenv("GMAIL_IMAP_DAYS", "30")))
-GMAIL_IMAP_MAX_MESSAGES = max(10, int(os.getenv("GMAIL_IMAP_MAX_MESSAGES", "150")))
+GMAIL_IMAP_MAX_MESSAGES = max(10, int(os.getenv("GMAIL_IMAP_MAX_MESSAGES", "400")))
 
 
 def get_gmail_imap_credentials() -> tuple[str, str]:

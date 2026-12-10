@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Calendar,
   Clock,
+  Copy,
   ExternalLink,
   Kanban,
   Mail,
@@ -83,6 +84,32 @@ function isOverdue(dateStr?: string | null): boolean {
   return dateStr <= today
 }
 
+const GENERIC_COMPANIES = new Set([
+  '',
+  'unknown',
+  'hirify employer',
+  'confidential',
+  'stealth',
+  'stealth startup',
+  'anonymous',
+  'undisclosed',
+  'nda',
+  'upwork client',
+])
+
+function normalizeCompanyGroupKey(company?: string | null): string {
+  if (!company) return ''
+  let s = company.trim().toLowerCase()
+  s = s.replace(/[®™©]/g, '')
+  s = s.replace(/\.(io|ai|com|co|org|net|tech|dev|app|me|xyz)\b/g, '')
+  s = s.replace(
+    /(?:,?\s+(?:inc\.?|incorporated|llc|l\.l\.c\.?|ltd\.?|limited|corp\.?|corporation|gmbh|plc|co\.?|technologies|technology|a\.?g\.?|s\.?a\.?|b\.?v\.?))+$/i,
+    ''
+  )
+  s = s.replace(/[^a-z0-9а-яё]+/gi, ' ').trim()
+  return GENERIC_COMPANIES.has(s) ? '' : s
+}
+
 export function AppliedView({
   jobs,
   loading,
@@ -92,6 +119,7 @@ export function AppliedView({
   const [viewMode, setViewMode] = useState<'kanban' | 'table'>('kanban')
   const [search, setSearch] = useState('')
   const [onlyFollowUp, setOnlyFollowUp] = useState(false)
+  const [onlyDuplicateCompanies, setOnlyDuplicateCompanies] = useState(false)
   const [editingJob, setEditingJob] = useState<JobItem | null>(null)
   const [manualOpen, setManualOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
@@ -101,10 +129,32 @@ export function AppliedView({
     [jobs]
   )
 
+  const companyCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const j of jobs) {
+      const key = normalizeCompanyGroupKey(j.company)
+      if (!key) continue
+      map.set(key, (map.get(key) || 0) + 1)
+    }
+    return map
+  }, [jobs])
+
+  const duplicateCompaniesCount = useMemo(() => {
+    let count = 0
+    for (const cnt of companyCounts.values()) {
+      if (cnt > 1) count += 1
+    }
+    return count
+  }, [companyCounts])
+
   const filteredJobs = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return jobs.filter((j) => {
+    const list = jobs.filter((j) => {
       if (onlyFollowUp && !j.follow_up_date) return false
+      if (onlyDuplicateCompanies) {
+        const key = normalizeCompanyGroupKey(j.company)
+        if (!key || (companyCounts.get(key) || 0) <= 1) return false
+      }
       if (!q) return true
       return (
         (j.title || '').toLowerCase().includes(q) ||
@@ -113,7 +163,16 @@ export function AppliedView({
         (j.company_reject_reason || '').toLowerCase().includes(q)
       )
     })
-  }, [jobs, search, onlyFollowUp])
+    if (onlyDuplicateCompanies) {
+      return [...list].sort((a, b) => {
+        const ka = normalizeCompanyGroupKey(a.company)
+        const kb = normalizeCompanyGroupKey(b.company)
+        if (ka !== kb) return ka.localeCompare(kb)
+        return (b.applied_at || '').localeCompare(a.applied_at || '')
+      })
+    }
+    return list
+  }, [jobs, search, onlyFollowUp, onlyDuplicateCompanies, companyCounts])
 
   const grouped = useMemo(() => {
     const map: Record<string, JobItem[]> = {}
@@ -169,6 +228,29 @@ export function AppliedView({
             Фоллоу-ап
             <span className="font-mono text-[11px]">{followUpCount}</span>
           </button>
+
+          {duplicateCompaniesCount > 0 && (
+            <button
+              onClick={() => {
+                setOnlyDuplicateCompanies((v) => {
+                  const next = !v
+                  if (next) setViewMode('table')
+                  return next
+                })
+              }}
+              title="Показать компании, в которые отправлено более одного отклика"
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 border transition cursor-pointer',
+                onlyDuplicateCompanies
+                  ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-500/50'
+                  : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+              )}
+            >
+              <Copy className="w-3.5 h-3.5 text-fuchsia-400" />
+              Дубли компаний
+              <span className="font-mono text-[11px]">{duplicateCompaniesCount}</span>
+            </button>
+          )}
 
           <div className="relative w-56 hidden sm:block">
             <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -256,8 +338,28 @@ export function AppliedView({
                                 </a>
                               )}
                             </div>
-                            <div className="text-[11px] text-zinc-400 truncate">
-                              {job.company || 'Unknown'}
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-[11px] text-zinc-400 truncate">
+                                {job.company || 'Unknown'}
+                              </span>
+                              {(() => {
+                                const cKey = normalizeCompanyGroupKey(job.company)
+                                const cCnt = cKey ? companyCounts.get(cKey) || 0 : 0
+                                if (cCnt <= 1) return null
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      setSearch(job.company || '')
+                                    }}
+                                    title={`В эту компанию отправлено ${cCnt} отклика(ов) — нажмите, чтобы показать все`}
+                                    className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30 hover:bg-fuchsia-500/25 shrink-0 cursor-pointer"
+                                  >
+                                    ×{cCnt}
+                                  </button>
+                                )
+                              })()}
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
                               {job.application_stage && (
@@ -334,8 +436,26 @@ export function AppliedView({
                   >
                     <td className="py-2.5 px-4">
                       <div className="font-medium text-zinc-100">{job.title}</div>
-                      <div className="text-[11px] text-zinc-400">
-                        {job.company || 'Unknown'}
+                      <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                        <span>{job.company || 'Unknown'}</span>
+                        {(() => {
+                          const cKey = normalizeCompanyGroupKey(job.company)
+                          const cCnt = cKey ? companyCounts.get(cKey) || 0 : 0
+                          if (cCnt <= 1) return null
+                          return (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation()
+                                setSearch(job.company || '')
+                              }}
+                              title={`В эту компанию отправлено ${cCnt} отклика(ов) — нажмите, чтобы отфильтровать`}
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-fuchsia-500/15 text-fuchsia-300 border border-fuchsia-500/30 hover:bg-fuchsia-500/25 cursor-pointer"
+                            >
+                              ×{cCnt}
+                            </button>
+                          )
+                        })()}
                       </div>
                     </td>
                     <td className="py-2.5 px-3">

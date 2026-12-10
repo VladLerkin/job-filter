@@ -80,13 +80,32 @@ TRACKER_OUTPUT_EXAMPLE = """{
 }"""
 
 
-def build_gmail_direct_url(thread_id: str | None = None, message_id: str | None = None) -> str | None:
+def build_gmail_direct_url(
+    thread_id: str | None = None,
+    message_id: str | None = None,
+    *,
+    authuser: str | None = None,
+) -> str | None:
     """Формирует точную прямую ссылку на конкретное письмо/цепочку в Gmail по thread_id или message_id."""
     raw = (thread_id or message_id or "").strip()
     if not raw:
         return None
+
+    # Внутренние клиентские ID вида thread-a:r... / msg-a:r... не открываются по прямой ссылке Gmail web
+    if re.match(r"^(?:thread|msg)-a:", raw, re.IGNORECASE):
+        return None
+
+    # Убираем хвост |msg-f:... и префикс thread-f: / msg-f:, конвертируя decimal X-GM-THRID в hex
+    m_dec = _GMAIL_DECIMAL_ID_RE.search(raw)
+    if m_dec:
+        raw = format(int(m_dec.group(1)), "x")
+    elif raw.isdigit() and 15 <= len(raw) <= 20:
+        raw = format(int(raw), "x")
+
     # Берём только валидный идентификатор Gmail (hex/alphanumeric без пробелов и URL-мусора)
     if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", raw):
+        if authuser:
+            return f"https://mail.google.com/mail/?authuser={quote(authuser)}#all/{raw}"
         return f"https://mail.google.com/mail/u/0/#all/{raw}"
     return None
 
@@ -97,10 +116,59 @@ def _is_placeholder_company(company: str | None) -> bool:
 
 
 _GMAIL_DECIMAL_ID_RE = re.compile(r"(?:thread|msg)-f:(\d+)", re.IGNORECASE)
+_GMAIL_CLIENT_ID_RE = re.compile(r"(?:thread|msg)-a:[^\s/#]+", re.IGNORECASE)
+_GMAIL_AUTHUSER_RE = re.compile(r"[?&]authuser=([^&#]+)", re.IGNORECASE)
 _GMAIL_HEX_URL_RE = re.compile(
     r"mail\.google\.com/mail/[^#]*#(?:all|inbox|sent|trash|spam|starred|search/[^/]+|label/[^/]+)/([0-9a-fA-F]{12,24})(?:[/?#]|$)",
     re.IGNORECASE,
 )
+
+
+def _extract_gmail_authuser(url: str | None) -> str | None:
+    if not url:
+        return None
+    m = _GMAIL_AUTHUSER_RE.search(url)
+    if not m:
+        return None
+    from urllib.parse import unquote
+    return unquote(m.group(1)).strip() or None
+
+
+def is_generic_gmail_search_url(url: str | None) -> bool:
+    """Возвращает True для фолбэк-поиска Gmail (#search/"Company"), но False для точного #search/rfc822msgid:..."""
+    u = (url or "").strip().lower()
+    return "mail.google.com" in u and "#search/" in u and "rfc822msgid" not in u
+
+
+def normalize_gmail_email_url(
+    email_url: str | None,
+    *,
+    company: str | None = None,
+    email_subject: str | None = None,
+    title: str | None = None,
+) -> str | None:
+    """Нормализует ссылку на письмо в Gmail, исправляя нерабочие форматы thread-f:<dec> / thread-a:r..."""
+    raw = (email_url or "").strip()
+    if not raw:
+        return None
+    if "mail.google.com" not in raw.lower():
+        return raw
+
+    authuser = _extract_gmail_authuser(raw)
+
+    # 1. thread-f:<decimal> или msg-f:<decimal> (в т.ч. с хвостом |msg-f:...) -> #all/<hex>
+    m_dec = _GMAIL_DECIMAL_ID_RE.search(raw)
+    if m_dec:
+        hex_id = format(int(m_dec.group(1)), "x")
+        if authuser:
+            return f"https://mail.google.com/mail/?authuser={quote(authuser, safe='@')}#all/{hex_id}"
+        return f"https://mail.google.com/mail/u/0/#all/{hex_id}"
+
+    # 2. thread-a:r... / msg-a:r... — внутренний клиентский ID, Gmail web его не открывает -> fallback на поиск
+    if _GMAIL_CLIENT_ID_RE.search(raw):
+        return build_gmail_search_url(company, email_subject, title=title, authuser=authuser)
+
+    return raw
 
 
 def _extract_canonical_email_key(email_url: str | None) -> str | None:
@@ -117,16 +185,29 @@ def _extract_canonical_email_key(email_url: str | None) -> str | None:
     return f"url:{raw.lower()}"
 
 
-def build_gmail_search_url(company: str | None, email_subject: str | None = None) -> str | None:
-    """Формирует прямую ссылку на поиск письма в веб-интерфейсе Gmail по теме или названию компании."""
+def build_gmail_search_url(
+    company: str | None,
+    email_subject: str | None = None,
+    *,
+    title: str | None = None,
+    authuser: str | None = None,
+) -> str | None:
+    """Формирует прямую ссылку на поиск письма в веб-интерфейсе Gmail по теме или названию компании и роли."""
     subj = (email_subject or "").strip()
     comp = (company or "").strip()
+    clean_title = re.sub(r"\([^)]*\)", " ", title or "")
+    clean_title = re.sub(r"\s+", " ", clean_title).strip()
     if subj:
         query = f'subject:"{subj}"'
     elif comp and not _is_placeholder_company(comp):
-        query = f'"{comp}"'
+        if clean_title and len(clean_title) >= 4:
+            query = f'"{comp}" "{clean_title}"'
+        else:
+            query = f'"{comp}"'
     else:
         return None
+    if authuser:
+        return f"https://mail.google.com/mail/?authuser={quote(authuser, safe='@')}#search/{quote(query)}"
     return f"https://mail.google.com/mail/u/0/#search/{quote(query)}"
 
 
@@ -242,7 +323,10 @@ def build_llm_sync_prompt(
             "и список вакансий кандидата со статусом 'applied' из базы Job Filter.\n\n"
             "Твоя задача:\n"
             "1. Сопоставить компании и вакансии из отчёта со списком Applied-вакансий из базы (по названию компании и/или должности).\n"
-            "   Если в базе несколько вакансий одной и той же реальной компании, а в отчёте не уточнена конкретная должность — верни обновления для всех подходящих job_id этой компании.\n"
+            "   Если в базе несколько вакансий одной и той же реальной компании (включая варианты с доменом вроде `Agentplace` и `Agentplace.io`):\n"
+            "   - ОБЯЗАТЕЛЬНО сверяй тему письма (`Subject`) и текст письма с названием должности (`title`) каждой вакансии (например, `Re: Forward Deployed Engineer` -> `Forward Deployed Engineer (AI Agents)`, а `Re: Application Backend Engineer` -> `Backend Engineer (AI)`).\n"
+            "   - Привязывай каждое письмо СТРОГО к соответствующему ему `job_id` со своим `thread_id`, `email_url` и `email_subject`. НЕ дублируй одно письмо на другие вакансии той же компании, если в теме/тексте указана конкретная должность.\n"
+            "   - Размножай обновление на все вакансии компании ТОЛЬКО если в письме вообще не указана конкретная должность.\n"
             "   ВАЖНО: Названия-заглушки вроде `Hirify Employer`, `Confidential`, `Unknown`, `Stealth`, `Upwork Client` — это РАЗНЫЕ анонимные работодатели, а НЕ одна компания! "
             "Для таких вакансий НИКОГДА не размножай одно письмо на несколько job_id и не сопоставляй их только по названию агрегатора/заглушки (например, «Hirify») — "
             "обновляй конкретный job_id ТОЛЬКО при точном совпадении должности или ID вакансии, и только если это письмо не относится к другой конкретной компании из списка.\n"
@@ -282,11 +366,83 @@ def build_llm_sync_prompt(
 def _company_tokens(name: str | None) -> str:
     if not name:
         return ""
-    cleaned = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ]+", " ", name.lower()).strip()
+    s = re.sub(r"\.(io|ai|com|co|org|net|tech|dev|app|me|xyz)\b", "", name.lower())
+    cleaned = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ]+", " ", s).strip()
     # Убираем общие юридические суффиксы
     stop = {"inc", "llc", "ltd", "gmbh", "corp", "corporation", "co", "company", "group", "technologies", "technology", "software"}
     parts = [p for p in cleaned.split() if p not in stop]
     return " ".join(parts) if parts else cleaned
+
+
+_SUBJECT_TITLE_STOPWORDS = frozenset({
+    "re", "fwd", "fw", "application", "applied", "apply", "your", "for", "the", "and", "with",
+    "from", "at", "in", "to", "of", "on", "a", "an", "role", "position", "job", "opening",
+    "opportunity", "interview", "invitation", "next", "step", "steps", "update", "status",
+    "thank", "you", "thanks", "regarding", "about", "new", "remote", "hybrid", "onsite",
+    "contract", "full", "time", "part", "отклик", "вакансия", "на", "по", "в", "и", "с",
+})
+
+
+def _role_tokens(text: str | None) -> set[str]:
+    if not text:
+        return set()
+    cleaned = re.sub(r"[^a-zA-Z0-9а-яА-ЯёЁ]+", " ", text.lower())
+    return {
+        tok for tok in cleaned.split()
+        if len(tok) >= 2 and tok not in _SUBJECT_TITLE_STOPWORDS
+    }
+
+
+def _narrow_candidates_by_role(
+    candidates: list[dict[str, Any]],
+    title_raw: str | None,
+    email_subject: str | None,
+) -> list[dict[str, Any]]:
+    """Сужает список вакансий одной компании по названию должности и/или теме письма (Subject)."""
+    if len(candidates) <= 1:
+        return candidates
+
+    hint_texts = [t for t in ((title_raw or "").strip(), (email_subject or "").strip()) if t]
+    if not hint_texts:
+        return candidates
+
+    # 1. Прямое подстрочное совпадение (самый точный сигнал)
+    for hint in hint_texts:
+        h_low = hint.lower()
+        exact = [
+            c for c in candidates
+            if h_low in (c.get("title") or "").lower()
+            or ((c.get("title") or "").strip() and (c.get("title") or "").lower() in h_low)
+        ]
+        if exact and len(exact) < len(candidates):
+            return exact
+
+    # 2. Пересечение значимых токенов должности из title/subject
+    hint_tokens: set[str] = set()
+    for hint in hint_texts:
+        hint_tokens |= _role_tokens(hint)
+    if not hint_tokens:
+        return candidates
+
+    scored: list[tuple[tuple[int, float], dict[str, Any]]] = []
+    for c in candidates:
+        c_tokens = _role_tokens(c.get("title"))
+        if not c_tokens:
+            scored.append(((0, 0.0), c))
+            continue
+        shared = hint_tokens & c_tokens
+        # Отдаём приоритет числу совпавших токенов, при равенстве — Jaccard
+        union = hint_tokens | c_tokens
+        jaccard = len(shared) / len(union) if union else 0.0
+        scored.append(((len(shared), jaccard), c))
+
+    best_score = max(s for s, _ in scored)
+    if best_score[0] <= 0:
+        return candidates
+
+    # Отбираем кандидатов с максимальным совпадением (только если реально сужает выборку)
+    best_matches = [c for s, c in scored if s == best_score]
+    return best_matches if best_matches else candidates
 
 
 def match_updates_to_applied_jobs(
@@ -336,26 +492,35 @@ def match_updates_to_applied_jobs(
                 elif len(upd_tok) >= 4 and len(j_tok) >= 4 and (upd_tok in j_tok or j_tok in upd_tok):
                     candidates.append(job)
 
-            if len(candidates) > 1 and title_raw:
-                narrowed = [
-                    c for c in candidates
-                    if title_raw in (c.get("title") or "").lower() or (c.get("title") or "").lower() in title_raw
-                ]
-                target_jobs = narrowed if narrowed else candidates
+            if len(candidates) > 1:
+                target_jobs = _narrow_candidates_by_role(candidates, title_raw, email_subject)
             else:
                 target_jobs = candidates
 
         for tj in target_jobs:
             t_id = str(tj["job_id"])
-            direct_gmail_url = build_gmail_direct_url(thread_id)
-            if raw_email_url and "#search/" not in raw_email_url:
-                resolved_url = raw_email_url
+            target_company = tj.get("company") or comp_raw
+            normalized_raw_url = normalize_gmail_email_url(
+                raw_email_url,
+                company=target_company,
+                email_subject=email_subject,
+                title=tj.get("title"),
+            )
+            authuser = _extract_gmail_authuser(raw_email_url)
+            direct_gmail_url = build_gmail_direct_url(thread_id, authuser=authuser)
+            if normalized_raw_url and not is_generic_gmail_search_url(normalized_raw_url):
+                resolved_url = normalized_raw_url
             elif direct_gmail_url:
                 resolved_url = direct_gmail_url
             else:
-                resolved_url = raw_email_url
+                resolved_url = normalized_raw_url
             if not resolved_url and (stage in ACTIVE_INTERVIEW_STAGES or stage == "offer" or email_subject):
-                resolved_url = build_gmail_search_url(tj.get("company") or comp_raw, email_subject)
+                resolved_url = build_gmail_search_url(
+                    target_company,
+                    email_subject,
+                    title=tj.get("title"),
+                    authuser=authuser,
+                )
 
             existing = matched_by_job_id.get(t_id)
             if existing:
