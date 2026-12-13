@@ -77,7 +77,7 @@ export function JobsInbox({
   onBlacklist,
   modalOpen,
 }: JobsInboxProps) {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const [search, setSearch] = useState('')
   const [siteFilter, setSiteFilter] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -192,6 +192,10 @@ export function JobsInbox({
   })
 
   const enrichment = selectedJob?.enrichment || {}
+  const fitSummary =
+    lang === 'en'
+      ? enrichment.resume_fit?.summary_en || enrichment.resume_fit?.summary
+      : enrichment.resume_fit?.summary || enrichment.resume_fit?.summary_en
   const scoreDetails = selectedJob?.score_details || {}
   const matchedSkills =
     scoreDetails.matched_skills || enrichment.resume_fit?.matched_required || []
@@ -537,14 +541,14 @@ export function JobsInbox({
                 {detailTab === 'ai' ? (
                   <>
                     {/* AI Summary */}
-                    {enrichment.resume_fit?.summary && (
+                    {fitSummary && (
                       <div className="p-4 rounded-xl bg-indigo-950/25 border border-indigo-500/25 space-y-1.5">
                         <div className="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5" />
                           {t('inbox.aiFitTitle')}
                         </div>
                         <p className="text-xs text-zinc-200 leading-relaxed">
-                          {enrichment.resume_fit.summary}
+                          {fitSummary}
                         </p>
                       </div>
                     )}
@@ -667,7 +671,7 @@ export function JobsInbox({
                       </div>
                     )}
 
-                    {!enrichment.resume_fit?.summary &&
+                    {!fitSummary &&
                       matchedSkills.length === 0 &&
                       breakdown.length === 0 && (
                         <div className="p-8 rounded-xl border border-dashed border-zinc-800 text-center text-xs text-zinc-500">

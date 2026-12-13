@@ -1,5 +1,20 @@
 # Release Notes
 
+## v2.5.1
+**Release Date:** December 13, 2026
+
+### Features & Architecture
+- **Bilingual AI Fit Summaries (`job_filter/models/enrichment.py`, `job_filter/llm/job_enricher.py`, `frontend/src/components/JobsInbox.tsx`, `frontend/src/api/types.ts`):**
+  - Added `resume_fit.summary_en` alongside `resume_fit.summary` (`PROMPT_VERSION = "role-tech-resume-v5"`) so the LLM generates both Russian and English one-sentence fit summaries in a single call.
+  - Updated `JobsInbox` to automatically render `summary_en` in English UI mode and `summary` in Russian UI mode with seamless fallback for older records.
+
+### Bug Fixes & Maintenance
+- **English Skill Penalty Categories & Soft Migration (`job_filter/db/seed_data.py`, `job_filter/db/schema.py`, `tests/test_skills_diff.py`):**
+  - Translated the default `alien` and `legacy` skill category titles to `🚫 Alien Stack (Penalties)` and `🦖 Legacy Stack (Penalties)` to match the rest of the skills matrix.
+  - Added a non-destructive `init_db()` migration that updates legacy Russian default category titles in existing databases without overwriting user-customized titles.
+- **English Score Breakdown Labels (`job_filter/scoring/scorer.py`):**
+  - Translated the remaining two Russian score breakdown entries (`Missing skills: ...` and `Non-profile title [...]`) to English for consistent scoring details.
+
 ## v2.5.0
 **Release Date:** December 13, 2026
 

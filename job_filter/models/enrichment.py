@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-PROMPT_VERSION = "role-tech-resume-v4"
+PROMPT_VERSION = "role-tech-resume-v5"
 
 Sponsorship = Literal["yes", "no", "unclear"]
 TriState = Literal["yes", "no", "unclear"]
@@ -30,6 +30,7 @@ class DegreeRequired(BaseModel):
 class ResumeFit(BaseModel):
     score: int = Field(default=0, ge=0, le=100)
     summary: str | None = None
+    summary_en: str | None = None
     matched_required: list[str] = Field(default_factory=list)
     missing_required: list[str] = Field(default_factory=list)
     matched_nice_to_have: list[str] = Field(default_factory=list)

@@ -20,6 +20,7 @@ Return ONLY valid JSON matching this schema (no markdown fences, no commentary):
   "resume_fit": {
     "score": integer 0-100,
     "summary": string or null,
+    "summary_en": string or null,
     "matched_required": [string],
     "missing_required": [string],
     "matched_nice_to_have": [string]
@@ -55,6 +56,7 @@ Rules for technology and language lists (from the job description only):
 Rules for resume_fit (compare job to the candidate resume provided below):
 - score 0-100: overlap on required tech/skills/experience; penalize missing hard required stack and language requirements.
 - summary: one short sentence (max ~140 chars) in Russian explaining fit and any key gap or location note.
+- summary_en: one short sentence (max ~140 chars) in English explaining fit and any key gap or location note.
 - matched_required: required tech + critical skills/languages the candidate clearly has per resume.
 - missing_required: required tech/skills/languages the job needs but resume does not support.
 - matched_nice_to_have: nice-to-have items the candidate has.

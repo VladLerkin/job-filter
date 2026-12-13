@@ -10,8 +10,8 @@ DEFAULT_SKILL_CATEGORIES: list[dict] = [
     {"category_id": "secondary_backend", "title": "🐍 Secondary Languages / TS", "multiplier": 3.0, "max_points": 18, "sort_order": 3},
     {"category_id": "arch_infra", "title": "🏗️ Architecture & Cloud / DevOps", "multiplier": 2.0, "max_points": 15, "sort_order": 4},
     {"category_id": "domains", "title": "💼 Business Domains (FinTech / Banking)", "multiplier": 2.0, "max_points": 10, "sort_order": 5},
-    {"category_id": "alien", "title": "🚫 Чужой стек (Штрафы)", "multiplier": -1.0, "max_points": -20, "sort_order": 6},
-    {"category_id": "legacy", "title": "🦖 Устаревший стек (Штрафы)", "multiplier": -1.0, "max_points": -30, "sort_order": 7},
+    {"category_id": "alien", "title": "🚫 Alien Stack (Penalties)", "multiplier": -1.0, "max_points": -20, "sort_order": 6},
+    {"category_id": "legacy", "title": "🦖 Legacy Stack (Penalties)", "multiplier": -1.0, "max_points": -30, "sort_order": 7},
 ]
 
 DEFAULT_CANDIDATE_SKILLS: list[dict] = [

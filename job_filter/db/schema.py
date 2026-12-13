@@ -195,6 +195,16 @@ def seed_initial_data(conn: sqlite3.Connection) -> None:
         (geo_default_json,),
     )
 
+    # Мягкая миграция дефолтных русских названий категорий штрафов -> английский
+    conn.execute(
+        "UPDATE skill_categories SET title = ? WHERE category_id = 'alien' AND title = ?",
+        ("🚫 Alien Stack (Penalties)", "🚫 Чужой стек (Штрафы)"),
+    )
+    conn.execute(
+        "UPDATE skill_categories SET title = ? WHERE category_id = 'legacy' AND title = ?",
+        ("🦖 Legacy Stack (Penalties)", "🦖 Устаревший стек (Штрафы)"),
+    )
+
     # Стартовые категории и навыки засеваются ТОЛЬКО один раз — при первом запуске
     is_seeded = conn.execute("SELECT value FROM app_metadata WHERE key = ?", (SKILLS_SEEDED_KEY,)).fetchone()
     if is_seeded:

@@ -5,6 +5,7 @@ export type UserStatus = 'new' | 'applied' | 'saved' | 'hidden' | 'rejected'
 export interface JobEnrichment {
   resume_fit?: {
     summary?: string
+    summary_en?: string
     matched_required?: string[]
     missing_required?: string[]
     match_score?: number

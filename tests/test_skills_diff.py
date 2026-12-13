@@ -105,3 +105,26 @@ def test_apply_cv_analysis_creates_default_category(tmp_path):
     assert skill["weight_points"] == 30
     conn.close()
 
+
+def test_init_db_migrates_russian_penalty_category_titles(tmp_path):
+    db_file = tmp_path / "migrate.db"
+    init_db(str(db_file))
+    conn = connect(str(db_file))
+    conn.execute(
+        "UPDATE skill_categories SET title = ? WHERE category_id = 'alien'",
+        ("🚫 Чужой стек (Штрафы)",),
+    )
+    conn.execute(
+        "UPDATE skill_categories SET title = ? WHERE category_id = 'legacy'",
+        ("🦖 Устаревший стек (Штрафы)",),
+    )
+    conn.commit()
+    conn.close()
+
+    init_db(str(db_file))
+
+    conn = connect(str(db_file))
+    assert skills_repo.get_category(conn, "alien")["title"] == "🚫 Alien Stack (Penalties)"
+    assert skills_repo.get_category(conn, "legacy")["title"] == "🦖 Legacy Stack (Penalties)"
+    conn.close()
+

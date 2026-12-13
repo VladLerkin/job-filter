@@ -262,7 +262,7 @@ def score_vacancy_by_skill(
     if missing_skills:
         pen = len(missing_skills) * 3
         score -= pen
-        breakdown.append(f"Пробелы в стеке: {len(missing_skills)} навыка (-{pen})")
+        breakdown.append(f"Missing skills: {len(missing_skills)} (-{pen})")
 
     # 7. Title Skill Mismatch Penalty
     title_penalty_tokens: list[str] = []
@@ -278,7 +278,7 @@ def score_vacancy_by_skill(
     if not has_clean_title:
         score -= 20
         cap = config.NON_PROFILE_TITLE_SCORE_CAP
-        breakdown.append(f"Непрофильный заголовок [{', '.join(title_penalty_tokens)}] (-20, cap ≤{cap})")
+        breakdown.append(f"Non-profile title [{', '.join(title_penalty_tokens)}] (-20, cap ≤{cap})")
         if score > cap:
             score = cap
 
