@@ -16,42 +16,43 @@ import type {
   JobItem,
 } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 export const APPLICATION_STAGES: {
   id: ApplicationStage
-  label: string
+  labelKey: TranslationKey
   activeClass: string
 }[] = [
-  { id: 'applied', label: 'Отправлено', activeClass: 'bg-zinc-800 text-zinc-100 border-zinc-500' },
-  { id: 'confirmed', label: 'Подтверждено', activeClass: 'bg-sky-500/20 text-sky-200 border-sky-500/60' },
-  { id: 'ai_interview', label: 'AI-интервью', activeClass: 'bg-violet-500/20 text-violet-200 border-violet-500/60' },
-  { id: 'hr_interview', label: 'HR-скрининг', activeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/60' },
-  { id: 'test_task', label: 'Тестовое', activeClass: 'bg-amber-500/20 text-amber-200 border-amber-500/60' },
-  { id: 'tech_interview', label: 'Техническое', activeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/60' },
-  { id: 'final_interview', label: 'Финал', activeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-500/60' },
-  { id: 'offer', label: 'Оффер', activeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400' },
-  { id: 'no_response', label: 'Нет ответа', activeClass: 'bg-zinc-800 text-zinc-300 border-zinc-600' },
-  { id: 'rejected_by_company', label: 'Отказ', activeClass: 'bg-rose-500/20 text-rose-200 border-rose-500/60' },
+  { id: 'applied', labelKey: 'stage.applied', activeClass: 'bg-zinc-800 text-zinc-100 border-zinc-500' },
+  { id: 'confirmed', labelKey: 'stage.confirmed', activeClass: 'bg-sky-500/20 text-sky-200 border-sky-500/60' },
+  { id: 'ai_interview', labelKey: 'stage.ai_interview', activeClass: 'bg-violet-500/20 text-violet-200 border-violet-500/60' },
+  { id: 'hr_interview', labelKey: 'stage.hr_interview', activeClass: 'bg-emerald-500/20 text-emerald-200 border-emerald-500/60' },
+  { id: 'test_task', labelKey: 'stage.test_task', activeClass: 'bg-amber-500/20 text-amber-200 border-amber-500/60' },
+  { id: 'tech_interview', labelKey: 'stage.tech_interview', activeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-500/60' },
+  { id: 'final_interview', labelKey: 'stage.final_interview', activeClass: 'bg-indigo-500/20 text-indigo-200 border-indigo-500/60' },
+  { id: 'offer', labelKey: 'stage.offer', activeClass: 'bg-emerald-500/25 text-emerald-200 border-emerald-400' },
+  { id: 'no_response', labelKey: 'stage.no_response', activeClass: 'bg-zinc-800 text-zinc-300 border-zinc-600' },
+  { id: 'rejected_by_company', labelKey: 'stage.rejected_by_company', activeClass: 'bg-rose-500/20 text-rose-200 border-rose-500/60' },
 ]
 
-const PLAN_STEP_TEMPLATES: { stage: string; title: string; short: string }[] = [
-  { stage: 'ai_interview', title: 'AI-интервью', short: 'AI' },
-  { stage: 'hr_interview', title: 'HR-скрининг', short: 'HR' },
-  { stage: 'test_task', title: 'Тестовое задание', short: 'Тестовое' },
-  { stage: 'tech_interview', title: 'Техническое интервью', short: 'Тех' },
-  { stage: 'final_interview', title: 'Финальное интервью', short: 'Финал' },
-  { stage: 'offer', title: 'Оффер / Обсуждение', short: 'Оффер' },
-  { stage: 'custom', title: 'Доп. этап', short: 'Свой' },
+const PLAN_STEP_TEMPLATES: { stage: string; titleKey: TranslationKey; shortKey: TranslationKey }[] = [
+  { stage: 'ai_interview', titleKey: 'plan.tpl.ai_interview.title', shortKey: 'plan.tpl.ai_interview.short' },
+  { stage: 'hr_interview', titleKey: 'plan.tpl.hr_interview.title', shortKey: 'plan.tpl.hr_interview.short' },
+  { stage: 'test_task', titleKey: 'plan.tpl.test_task.title', shortKey: 'plan.tpl.test_task.short' },
+  { stage: 'tech_interview', titleKey: 'plan.tpl.tech_interview.title', shortKey: 'plan.tpl.tech_interview.short' },
+  { stage: 'final_interview', titleKey: 'plan.tpl.final_interview.title', shortKey: 'plan.tpl.final_interview.short' },
+  { stage: 'offer', titleKey: 'plan.tpl.offer.title', shortKey: 'plan.tpl.offer.short' },
+  { stage: 'custom', titleKey: 'plan.tpl.custom.title', shortKey: 'plan.tpl.custom.short' },
 ]
 
-const REASON_PRESETS = [
-  'Приглашение пройти AI-интервью с ассистентом',
-  'Приглашение на HR-скрининг / интро-колл',
-  'Назначено техническое интервью',
-  'Получено тестовое задание',
-  'Выбрали других кандидатов на этапе скрининга резюме',
-  'Не подошла локация / часовой пояс',
-  'Позиция закрыта или заморожена',
+const REASON_PRESET_KEYS: TranslationKey[] = [
+  'drawer.reasonPreset.1',
+  'drawer.reasonPreset.2',
+  'drawer.reasonPreset.3',
+  'drawer.reasonPreset.4',
+  'drawer.reasonPreset.5',
+  'drawer.reasonPreset.6',
+  'drawer.reasonPreset.7',
 ]
 
 interface ApplicationDrawerProps {
@@ -73,6 +74,7 @@ export function ApplicationDrawer({
   onSaved,
   onToast,
 }: ApplicationDrawerProps) {
+  const { t } = useI18n()
   const [stage, setStage] = useState<ApplicationStage>('applied')
   const [rejectedAfter, setRejectedAfter] = useState<string>('applied')
   const [followUpDate, setFollowUpDate] = useState('')
@@ -180,11 +182,11 @@ export function ApplicationDrawer({
         recruiter_contact: recruiter || null,
         interview_plan: plan,
       })
-      onToast('Карточка отклика сохранена')
+      onToast(t('drawer.saved'))
       onSaved()
       onClose()
     } catch (e) {
-      onToast(`Ошибка сохранения: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('common.saveError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setSaving(false)
     }
@@ -192,17 +194,17 @@ export function ApplicationDrawer({
 
   const handleRemoveFromApplied = async () => {
     if (!job) return
-    if (!window.confirm(`Убрать «${job.company || job.title}» из списка откликов?`)) {
+    if (!window.confirm(t('drawer.confirmRemove', { name: job.company || job.title }))) {
       return
     }
     setSaving(true)
     try {
-      await api.updateJobStatus(job.job_id, 'rejected', 'Дубликат отклика')
-      onToast('Отклик убран из списка')
+      await api.updateJobStatus(job.job_id, 'rejected', t('drawer.duplicateReason'))
+      onToast(t('drawer.removed'))
       onSaved()
       onClose()
     } catch (e) {
-      onToast(`Ошибка: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('common.error', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setSaving(false)
     }
@@ -225,7 +227,7 @@ export function ApplicationDrawer({
             </h2>
             <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-400">
               <span>
-                {job.company || 'Unknown'} {job.site ? `• ${job.site}` : ''}
+                {job.company || t('common.unknown')} {job.site ? `• ${job.site}` : ''}
               </span>
               {job.url && (
                 <a
@@ -234,7 +236,7 @@ export function ApplicationDrawer({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-[11px] font-medium transition"
                 >
-                  Открыть вакансию <ExternalLink className="w-3 h-3" />
+                  {t('drawer.openJob')} <ExternalLink className="w-3 h-3" />
                 </a>
               )}
               {applyUrl && applyUrl !== job.url && (
@@ -244,7 +246,7 @@ export function ApplicationDrawer({
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 text-[11px] font-medium transition"
                 >
-                  ATS форма <ExternalLink className="w-3 h-3" />
+                  {t('drawer.atsForm')} <ExternalLink className="w-3 h-3" />
                 </a>
               )}
               {emailUrl.trim() ? (
@@ -256,10 +258,10 @@ export function ApplicationDrawer({
                 >
                   <Mail className="w-3 h-3" />
                   {emailUrl.includes('#search/') && !emailUrl.includes('rfc822msgid')
-                    ? 'Поиск в Gmail'
+                    ? t('drawer.gmailSearch')
                     : emailUrl.includes('mail.google.com')
-                      ? 'Письмо в Gmail'
-                      : 'Ссылка на интервью'}{' '}
+                      ? t('drawer.gmailEmail')
+                      : t('drawer.interviewLink')}{' '}
                   <ExternalLink className="w-3 h-3" />
                 </a>
               ) : (
@@ -267,9 +269,9 @@ export function ApplicationDrawer({
                   type="button"
                   onClick={openGmailLink}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-[11px] font-medium cursor-pointer transition"
-                  title="Найти письма по компании в Gmail"
+                  title={t('drawer.findInGmailTitle')}
                 >
-                  <Mail className="w-3 h-3" /> Найти в Gmail <ExternalLink className="w-3 h-3" />
+                  <Mail className="w-3 h-3" /> {t('drawer.findInGmail')} <ExternalLink className="w-3 h-3" />
                 </button>
               )}
             </div>
@@ -287,7 +289,7 @@ export function ApplicationDrawer({
           {/* Stage Grid */}
           <div className="space-y-2">
             <label className="text-xs font-medium text-zinc-300">
-              Статус в воронке
+              {t('drawer.funnelStage')}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
               {APPLICATION_STAGES.map((st) => {
@@ -304,7 +306,7 @@ export function ApplicationDrawer({
                         : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
                     )}
                   >
-                    {st.label}
+                    {t(st.labelKey)}
                   </button>
                 )
               })}
@@ -315,21 +317,21 @@ export function ApplicationDrawer({
           {stage === 'rejected_by_company' && (
             <div className="p-3.5 rounded-xl bg-rose-950/25 border border-rose-500/30 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs font-medium text-rose-200">
-                После какого этапа получен отказ:
+                {t('drawer.rejectedAfterLabel')}
               </span>
               <select
                 value={rejectedAfter}
                 onChange={(e) => setRejectedAfter(e.target.value)}
                 className="px-3 py-1.5 rounded-lg bg-zinc-950 border border-rose-500/40 text-xs text-zinc-100 focus:outline-none"
               >
-                <option value="applied">Скрининг резюме (до интервью)</option>
-                <option value="confirmed">После подтверждения отклика</option>
-                <option value="ai_interview">После AI-интервью</option>
-                <option value="hr_interview">После HR-скрининга</option>
-                <option value="test_task">После тестового задания</option>
-                <option value="tech_interview">После тех-интервью</option>
-                <option value="final_interview">После финального интервью</option>
-                <option value="offer">После оффера</option>
+                <option value="applied">{t('drawer.rejectedAfter.applied')}</option>
+                <option value="confirmed">{t('drawer.rejectedAfter.confirmed')}</option>
+                <option value="ai_interview">{t('drawer.rejectedAfter.ai_interview')}</option>
+                <option value="hr_interview">{t('drawer.rejectedAfter.hr_interview')}</option>
+                <option value="test_task">{t('drawer.rejectedAfter.test_task')}</option>
+                <option value="tech_interview">{t('drawer.rejectedAfter.tech_interview')}</option>
+                <option value="final_interview">{t('drawer.rejectedAfter.final_interview')}</option>
+                <option value="offer">{t('drawer.rejectedAfter.offer')}</option>
               </select>
             </div>
           )}
@@ -349,7 +351,7 @@ export function ApplicationDrawer({
                       onClick={() => setFollowUpDate(addDaysIso(d))}
                       className="px-1.5 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-[10px] font-mono text-amber-300 border border-zinc-800 cursor-pointer"
                     >
-                      +{d}д
+                      {t('common.daysShort', { days: d })}
                     </button>
                   ))}
                   {followUpDate && (
@@ -372,13 +374,13 @@ export function ApplicationDrawer({
             </div>
             <div className="sm:col-span-7 space-y-1.5">
               <label className="text-xs font-medium text-amber-200">
-                Кому написать / пингануть
+                {t('drawer.followUpContactLabel')}
               </label>
               <input
                 type="text"
                 value={followUpContact}
                 onChange={(e) => setFollowUpContact(e.target.value)}
-                placeholder="Имя HR, @telegram, email..."
+                placeholder={t('drawer.followUpContactPlaceholder')}
                 className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-amber-500/30 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
               />
             </div>
@@ -388,18 +390,18 @@ export function ApplicationDrawer({
           <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-zinc-200">
-                План этапов интервью ({plan.length})
+                {t('drawer.interviewPlanTitle', { count: plan.length })}
               </div>
               <div className="flex flex-wrap gap-1">
                 {PLAN_STEP_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.stage}
                     type="button"
-                    onClick={() => addPlanStep(tpl.stage, tpl.title)}
+                    onClick={() => addPlanStep(tpl.stage, t(tpl.titleKey))}
                     className="px-2 py-1 rounded-md bg-zinc-950 hover:bg-zinc-800 text-[11px] text-zinc-300 border border-zinc-800 inline-flex items-center gap-1 cursor-pointer transition"
                   >
                     <Plus className="w-2.5 h-2.5 text-indigo-400" />
-                    {tpl.short}
+                    {t(tpl.shortKey)}
                   </button>
                 ))}
               </div>
@@ -407,7 +409,7 @@ export function ApplicationDrawer({
 
             {plan.length === 0 ? (
               <div className="text-[11px] text-zinc-500 py-1">
-                Нажмите на этап выше, чтобы построить маршрут интервью (отметка «Пройден» автоматически продвинет следующий этап).
+                {t('drawer.interviewPlanEmpty')}
               </div>
             ) : (
               <div className="space-y-2">
@@ -431,11 +433,11 @@ export function ApplicationDrawer({
                       }
                       className="px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
                     >
-                      <option value="planned">Запланирован</option>
-                      <option value="scheduled">Назначено</option>
-                      <option value="passed">Пройден</option>
-                      <option value="failed">Не пройден</option>
-                      <option value="skipped">Пропущен</option>
+                      <option value="planned">{t('plan.status.planned')}</option>
+                      <option value="scheduled">{t('plan.status.scheduled')}</option>
+                      <option value="passed">{t('plan.status.passed')}</option>
+                      <option value="failed">{t('plan.status.failed')}</option>
+                      <option value="skipped">{t('plan.status.skipped')}</option>
                     </select>
                     <input
                       type="date"
@@ -460,7 +462,7 @@ export function ApplicationDrawer({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
               <label className="text-xs text-zinc-400 flex items-center gap-1">
-                <Calendar className="w-3 h-3" /> Дата отклика
+                <Calendar className="w-3 h-3" /> {t('drawer.appliedDate')}
               </label>
               <input
                 type="date"
@@ -470,7 +472,7 @@ export function ApplicationDrawer({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Запрошенная ЗП</label>
+              <label className="text-xs text-zinc-400">{t('drawer.expectedSalary')}</label>
               <input
                 type="text"
                 value={expectedSalary}
@@ -480,7 +482,7 @@ export function ApplicationDrawer({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Формат работы</label>
+              <label className="text-xs text-zinc-400">{t('drawer.workType')}</label>
               <select
                 value={workType}
                 onChange={(e) =>
@@ -488,7 +490,7 @@ export function ApplicationDrawer({
                 }
                 className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
               >
-                <option value="">Не указан</option>
+                <option value="">{t('common.notSpecified')}</option>
                 <option value="remote">Remote</option>
                 <option value="hybrid">Hybrid</option>
                 <option value="onsite">Onsite</option>
@@ -499,7 +501,7 @@ export function ApplicationDrawer({
           {/* Links */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Ссылка на ATS / форму</label>
+              <label className="text-xs text-zinc-400">{t('drawer.atsUrl')}</label>
               <input
                 type="text"
                 value={applyUrl}
@@ -509,13 +511,13 @@ export function ApplicationDrawer({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Письмо / Calendly / Интервью</label>
+              <label className="text-xs text-zinc-400">{t('drawer.emailUrl')}</label>
               <div className="flex gap-1.5">
                 <input
                   type="text"
                   value={emailUrl}
                   onChange={(e) => setEmailUrl(e.target.value)}
-                  placeholder="https://mail.google.com/mail/u/0/#all/... или https://calendly.com/..."
+                  placeholder={t('drawer.emailUrlPlaceholder')}
                   className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100 focus:outline-none focus:border-emerald-500"
                 />
                 {emailUrl.trim() && !emailUrl.includes('mail.google.com') && (
@@ -523,7 +525,7 @@ export function ApplicationDrawer({
                     type="button"
                     onClick={openGmailLink}
                     className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0 transition"
-                    title="Найти переписку по компании в Gmail"
+                    title={t('drawer.findThreadsTitle')}
                   >
                     <Mail className="w-3.5 h-3.5" /> Gmail
                   </button>
@@ -535,25 +537,28 @@ export function ApplicationDrawer({
           {/* Feedback */}
           <div className="space-y-1.5">
             <label className="text-xs text-zinc-400">
-              Фидбек компании / детали этапа / причина отказа
+              {t('drawer.feedbackLabel')}
             </label>
             <div className="flex flex-wrap gap-1">
-              {REASON_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setFeedback(preset)}
-                  className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-[11px] text-zinc-400 hover:text-zinc-200 border border-zinc-800 cursor-pointer"
-                >
-                  {preset.length > 34 ? `${preset.slice(0, 34)}…` : preset}
-                </button>
-              ))}
+              {REASON_PRESET_KEYS.map((key) => {
+                const preset = t(key)
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFeedback(preset)}
+                    className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-[11px] text-zinc-400 hover:text-zinc-200 border border-zinc-800 cursor-pointer"
+                  >
+                    {preset.length > 34 ? `${preset.slice(0, 34)}…` : preset}
+                  </button>
+                )
+              })}
             </div>
             <textarea
               rows={2}
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Детали этапа, дедлайн тестового или причина отказа..."
+              placeholder={t('drawer.feedbackPlaceholder')}
               className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
             />
           </div>
@@ -561,22 +566,22 @@ export function ApplicationDrawer({
           {/* Notes & Recruiter */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Личные заметки</label>
+              <label className="text-xs text-zinc-400">{t('drawer.notesLabel')}</label>
               <textarea
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Какое CV отправил, вопросы на созвон..."
+                placeholder={t('drawer.notesPlaceholder')}
                 className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Контакт рекрутера</label>
+              <label className="text-xs text-zinc-400">{t('drawer.recruiterLabel')}</label>
               <textarea
                 rows={3}
                 value={recruiter}
                 onChange={(e) => setRecruiter(e.target.value)}
-                placeholder="Имя, email, Telegram, LinkedIn..."
+                placeholder={t('drawer.recruiterPlaceholder')}
                 className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
               />
             </div>
@@ -586,7 +591,7 @@ export function ApplicationDrawer({
           {job.application_stage_history && job.application_stage_history.length > 0 && (
             <div className="pt-3 border-t border-zinc-800/80 space-y-1.5">
               <div className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider">
-                История переходов
+                {t('drawer.stageHistory')}
               </div>
               <div className="space-y-1">
                 {job.application_stage_history.map((h, i) => (
@@ -612,10 +617,10 @@ export function ApplicationDrawer({
             onClick={handleRemoveFromApplied}
             disabled={saving}
             className="px-3 py-2 rounded-lg text-xs text-rose-400 hover:text-rose-200 hover:bg-rose-500/10 border border-transparent hover:border-rose-500/30 inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-50"
-            title="Убрать дубликат или ошибочный отклик из списка «Откликнулся»"
+            title={t('drawer.removeFromAppliedTitle')}
           >
             <Trash2 className="w-3.5 h-3.5" />
-            Убрать из откликов
+            {t('drawer.removeFromApplied')}
           </button>
           <div className="flex items-center gap-2">
             <button
@@ -623,7 +628,7 @@ export function ApplicationDrawer({
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 cursor-pointer"
             >
-              Отмена
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -632,7 +637,7 @@ export function ApplicationDrawer({
               className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
-              {saving ? 'Сохранение...' : 'Сохранить'}
+              {saving ? t('common.saving') : t('common.save')}
             </button>
           </div>
         </div>

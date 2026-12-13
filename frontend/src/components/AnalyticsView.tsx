@@ -15,22 +15,23 @@ import {
 import { RefreshCw } from 'lucide-react'
 import { api } from '@/api/client'
 import { cn } from '@/lib/utils'
+import { useI18n, type TranslationKey } from '@/i18n'
 
-const PERIODS = [
-  { days: 7, label: '7д' },
-  { days: 30, label: '30д' },
-  { days: 90, label: '90д' },
-  { days: 0, label: 'Всё время' },
+const PERIODS: { days: number; labelKey: TranslationKey }[] = [
+  { days: 7, labelKey: 'analytics.period.7' },
+  { days: 30, labelKey: 'analytics.period.30' },
+  { days: 90, labelKey: 'analytics.period.90' },
+  { days: 0, labelKey: 'analytics.period.0' },
 ]
 
-const FUNNEL_LABELS: Record<string, string> = {
-  processed: 'Обработано вакансий',
-  matched: 'Подошли (Actionable)',
-  applied: 'Отправлено откликов',
-  any_response: 'Получен ответ (любой)',
-  confirmed_plus: 'Подтверждено+',
-  interview_plus: 'Интервью / Оффер',
-  offer: 'Оффер',
+const FUNNEL_LABEL_KEYS: Record<string, TranslationKey> = {
+  processed: 'analytics.funnel.processed',
+  matched: 'analytics.funnel.matched',
+  applied: 'analytics.funnel.applied',
+  any_response: 'analytics.funnel.any_response',
+  confirmed_plus: 'analytics.funnel.confirmed_plus',
+  interview_plus: 'analytics.funnel.interview_plus',
+  offer: 'analytics.funnel.offer',
 }
 
 const DONUT_COLORS = [
@@ -43,6 +44,7 @@ const DONUT_COLORS = [
 ]
 
 export function AnalyticsView() {
+  const { t } = useI18n()
   const [days, setDays] = useState(0)
   const [timelineMode, setTimelineMode] = useState<'applied' | 'processed'>('applied')
   const [reasonTab, setReasonTab] = useState<'company' | 'auto' | 'user'>('company')
@@ -56,52 +58,52 @@ export function AnalyticsView() {
     if (!data) return []
     const s = data.summary
     return [
-      { name: 'Ждём ответа', value: s.applied_waiting },
-      { name: 'Подтверждено', value: s.applied_confirmed },
-      { name: 'Интервью', value: s.applied_interview },
-      { name: 'Оффер', value: s.applied_offer },
-      { name: 'Нет ответа', value: s.applied_no_response },
-      { name: 'Отказ', value: s.applied_rejected },
+      { name: t('analytics.donut.waiting'), value: s.applied_waiting },
+      { name: t('analytics.donut.confirmed'), value: s.applied_confirmed },
+      { name: t('analytics.donut.interview'), value: s.applied_interview },
+      { name: t('analytics.donut.offer'), value: s.applied_offer },
+      { name: t('analytics.donut.noResponse'), value: s.applied_no_response },
+      { name: t('analytics.donut.rejected'), value: s.applied_rejected },
     ].filter((d) => d.value > 0)
-  }, [data])
+  }, [data, t])
 
   const kpis = useMemo(() => {
     if (!data) return []
     const { summary: s, rates: r } = data
     return [
-      { label: 'Обработано', value: s.total_processed, sub: 'вакансий' },
+      { label: t('analytics.kpi.processed'), value: s.total_processed, sub: t('analytics.kpi.processedSub') },
       {
-        label: 'Подошли (Match)',
+        label: t('analytics.kpi.matched'),
         value: s.matched_actionable,
-        sub: `${r.match_rate}% от обработ.`,
+        sub: t('analytics.kpi.matchedSub', { rate: r.match_rate }),
         accent: 'text-emerald-400',
       },
       {
-        label: 'Откликов',
+        label: t('analytics.kpi.applied'),
         value: s.applied_total,
-        sub: `${r.apply_rate}% конверсия`,
+        sub: t('analytics.kpi.appliedSub', { rate: r.apply_rate }),
         accent: 'text-indigo-400',
       },
       {
-        label: 'Ответов',
+        label: t('analytics.kpi.responses'),
         value: s.applied_with_response,
-        sub: `${r.response_rate}% response rate`,
+        sub: t('analytics.kpi.responsesSub', { rate: r.response_rate }),
         accent: 'text-sky-400',
       },
       {
-        label: 'Интервью',
+        label: t('analytics.kpi.interviews'),
         value: s.applied_interview,
-        sub: `${r.interview_rate}% от откликов`,
+        sub: t('analytics.kpi.interviewsSub', { rate: r.interview_rate }),
         accent: 'text-violet-400',
       },
       {
-        label: 'Офферы',
+        label: t('analytics.kpi.offers'),
         value: s.applied_offer,
-        sub: `${r.offer_rate}% offer rate`,
+        sub: t('analytics.kpi.offersSub', { rate: r.offer_rate }),
         accent: 'text-amber-400',
       },
     ]
-  }, [data])
+  }, [data, t])
 
   const reasonsList = useMemo(() => {
     if (!data) return []
@@ -116,10 +118,10 @@ export function AnalyticsView() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold text-zinc-100">
-            Аналитика и воронка поиска
+            {t('analytics.title')}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Конверсия по источникам, динамика откликов и причины отказов
+            {t('analytics.subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -135,14 +137,14 @@ export function AnalyticsView() {
                     : 'text-zinc-400 hover:text-zinc-200'
                 )}
               >
-                {p.label}
+                {t(p.labelKey)}
               </button>
             ))}
           </div>
           <button
             onClick={() => refetch()}
             className="p-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 border border-zinc-800 cursor-pointer"
-            title="Обновить"
+            title={t('analytics.refresh')}
           >
             <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin')} />
           </button>
@@ -150,7 +152,7 @@ export function AnalyticsView() {
       </div>
 
       {isLoading || !data ? (
-        <div className="p-12 text-center text-xs text-zinc-500">Загрузка аналитики...</div>
+        <div className="p-12 text-center text-xs text-zinc-500">{t('analytics.loading')}</div>
       ) : (
         <>
           {/* KPI Grid */}
@@ -173,7 +175,7 @@ export function AnalyticsView() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3.5">
               <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">
-                Воронка конверсии
+                {t('analytics.funnel.title')}
               </h2>
               <div className="space-y-2.5">
                 {data.funnel.map((step, idx) => {
@@ -181,13 +183,13 @@ export function AnalyticsView() {
                   const widthPct = Math.max(3, Math.round((step.count / maxVal) * 100))
                   const pctText =
                     typeof step.pct_of_applied === 'number'
-                      ? `${step.pct_of_applied}% от откликов`
+                      ? t('analytics.funnel.pctOfApplied', { pct: step.pct_of_applied })
                       : `${step.pct_of_processed ?? 0}%`
                   return (
                     <div key={step.key} className="space-y-1">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-zinc-300">
-                          {FUNNEL_LABELS[step.key] || step.key}
+                          {FUNNEL_LABEL_KEYS[step.key] ? t(FUNNEL_LABEL_KEYS[step.key]) : step.key}
                         </span>
                         <span className="font-mono text-zinc-400">
                           <strong className="text-zinc-100">{step.count}</strong>{' '}
@@ -211,11 +213,11 @@ export function AnalyticsView() {
 
             <div className="lg:col-span-5 p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 flex flex-col">
               <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider mb-3">
-                Статусы откликов
+                {t('analytics.donut.title')}
               </h2>
               {donutData.length === 0 ? (
                 <div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
-                  Пока нет откликов за выбранный период
+                  {t('analytics.donut.empty')}
                 </div>
               ) : (
                 <div className="flex-1 flex flex-col sm:flex-row items-center gap-4">
@@ -275,7 +277,7 @@ export function AnalyticsView() {
           <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">
-                Динамика по дням
+                {t('analytics.timeline.title')}
               </h2>
               <div className="inline-flex p-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs">
                 <button
@@ -287,7 +289,7 @@ export function AnalyticsView() {
                       : 'text-zinc-400 hover:text-zinc-200'
                   )}
                 >
-                  Отклики и ответы
+                  {t('analytics.timeline.appliedMode')}
                 </button>
                 <button
                   onClick={() => setTimelineMode('processed')}
@@ -298,14 +300,14 @@ export function AnalyticsView() {
                       : 'text-zinc-400 hover:text-zinc-200'
                   )}
                 >
-                  Обработано и Match
+                  {t('analytics.timeline.processedMode')}
                 </button>
               </div>
             </div>
 
             {data.timeline.length === 0 ? (
               <div className="h-56 flex items-center justify-center text-xs text-zinc-500">
-                Нет данных за выбранный период
+                {t('analytics.timeline.empty')}
               </div>
             ) : (
               <div className="h-64 w-full">
@@ -331,7 +333,7 @@ export function AnalyticsView() {
                         <Area
                           type="monotone"
                           dataKey="applied"
-                          name="Отклики"
+                          name={t('analytics.timeline.series.applied')}
                           stroke="#6366f1"
                           fill="#6366f1"
                           fillOpacity={0.2}
@@ -340,7 +342,7 @@ export function AnalyticsView() {
                         <Area
                           type="monotone"
                           dataKey="interview"
-                          name="Интервью"
+                          name={t('analytics.timeline.series.interview')}
                           stroke="#10b981"
                           fill="#10b981"
                           fillOpacity={0.2}
@@ -349,7 +351,7 @@ export function AnalyticsView() {
                         <Area
                           type="monotone"
                           dataKey="rejected_by_company"
-                          name="Отказы"
+                          name={t('analytics.timeline.series.rejected')}
                           stroke="#f43f5e"
                           fill="#f43f5e"
                           fillOpacity={0.12}
@@ -361,7 +363,7 @@ export function AnalyticsView() {
                         <Area
                           type="monotone"
                           dataKey="processed"
-                          name="Обработано"
+                          name={t('analytics.timeline.series.processed')}
                           stroke="#38bdf8"
                           fill="#38bdf8"
                           fillOpacity={0.15}
@@ -370,7 +372,7 @@ export function AnalyticsView() {
                         <Area
                           type="monotone"
                           dataKey="matched"
-                          name="Matched"
+                          name={t('analytics.timeline.series.matched')}
                           stroke="#10b981"
                           fill="#10b981"
                           fillOpacity={0.2}
@@ -388,18 +390,18 @@ export function AnalyticsView() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3">
               <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">
-                Эффективность по источникам
+                {t('analytics.sources.title')}
               </h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-zinc-800 text-[11px] text-zinc-500">
                     <tr>
-                      <th className="py-2 pr-3">Источник</th>
-                      <th className="py-2 px-2 text-right">Обраб.</th>
-                      <th className="py-2 px-2 text-right">Match</th>
-                      <th className="py-2 px-2 text-right">Applied</th>
-                      <th className="py-2 px-2 text-right">Интервью</th>
-                      <th className="py-2 pl-2 text-right">Resp %</th>
+                      <th className="py-2 pr-3">{t('analytics.sources.col.source')}</th>
+                      <th className="py-2 px-2 text-right">{t('analytics.sources.col.processed')}</th>
+                      <th className="py-2 px-2 text-right">{t('analytics.sources.col.match')}</th>
+                      <th className="py-2 px-2 text-right">{t('analytics.sources.col.applied')}</th>
+                      <th className="py-2 px-2 text-right">{t('analytics.sources.col.interview')}</th>
+                      <th className="py-2 pl-2 text-right">{t('analytics.sources.col.respPct')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60 font-mono">
@@ -425,7 +427,7 @@ export function AnalyticsView() {
             <div className="lg:col-span-5 p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">
-                  Причины отказов и отсева
+                  {t('analytics.reasons.title')}
                 </h2>
                 <div className="inline-flex p-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px]">
                   <button
@@ -435,7 +437,7 @@ export function AnalyticsView() {
                       reasonTab === 'company' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
                     )}
                   >
-                    Компании
+                    {t('analytics.reasons.tab.company')}
                   </button>
                   <button
                     onClick={() => setReasonTab('auto')}
@@ -444,7 +446,7 @@ export function AnalyticsView() {
                       reasonTab === 'auto' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
                     )}
                   >
-                    Авто
+                    {t('analytics.reasons.tab.auto')}
                   </button>
                   <button
                     onClick={() => setReasonTab('user')}
@@ -453,13 +455,13 @@ export function AnalyticsView() {
                       reasonTab === 'user' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
                     )}
                   >
-                    Мои
+                    {t('analytics.reasons.tab.user')}
                   </button>
                 </div>
               </div>
 
               {reasonsList.length === 0 ? (
-                <div className="py-6 text-center text-xs text-zinc-500">Нет записей</div>
+                <div className="py-6 text-center text-xs text-zinc-500">{t('analytics.reasons.empty')}</div>
               ) : (
                 <div className="space-y-2">
                   {reasonsList.map((r) => (

@@ -336,8 +336,17 @@ def fetch_job_details(
                 session.cookies.clear()
                 browser_profile = random.choice(_BROWSER_PROFILES)
                 backoff = attempt * 4.5 + random.uniform(1.5, 3.5)
-                msg = f"  ⏳ [{job_id}] Статус {resp.status_code} (попытка {attempt}/{max_retries}), пауза {backoff:.1f}с..."
-                logger.warning(msg)
+                from job_filter.services.log_i18n import LocalizedLog
+
+                msg = LocalizedLog(
+                    "linkedin.retry_status",
+                    job_id=job_id,
+                    status=resp.status_code,
+                    attempt=attempt,
+                    max_retries=max_retries,
+                    backoff=backoff,
+                )
+                logger.warning("%s", msg)
                 if callable(on_retry):
                     on_retry(msg)
                 time.sleep(backoff)
@@ -355,7 +364,15 @@ def fetch_job_details(
                 logger.warning("[%s] Неожиданный статус %d", job_id, resp.status_code)
         except requests.RequestException as e:
             backoff = attempt * 2.0
-            msg = f"  ⏳ [{job_id}] Сбой сети (попытка {attempt}/{max_retries}), повтор через {backoff:.1f}с..."
+            from job_filter.services.log_i18n import LocalizedLog
+
+            msg = LocalizedLog(
+                "linkedin.retry_network",
+                job_id=job_id,
+                attempt=attempt,
+                max_retries=max_retries,
+                backoff=backoff,
+            )
             logger.warning("[%s] Ошибка сети: %s (попытка %d/%d), ждем %.1fс...", job_id, e, attempt, max_retries, backoff)
             if callable(on_retry):
                 on_retry(msg)

@@ -16,8 +16,10 @@ import { SearchPipelineView } from '@/components/SearchPipelineView'
 import { LogConsole } from '@/components/LogConsole'
 import { RejectModal } from '@/components/RejectModal'
 import { extractDomain } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 export function App() {
+  const { lang, t } = useI18n()
   const qc = useQueryClient()
   const [nav, setNav] = useState<NavSection>('inbox')
   const [inboxTab, setInboxTab] = useState<JobTab>('top')
@@ -59,16 +61,16 @@ export function App() {
     const res = await llmStatusQuery.refetch()
     if (res.data?.installed) {
       setAgyModalOpen(false)
-      showToast(`Antigravity CLI (agy) найден: ${res.data.path || 'OK'}`)
+      showToast(t('app.toast.agyFound', { path: res.data.path || 'OK' }))
     } else {
-      showToast('agy всё ещё не найден — проверьте установку и PATH')
+      showToast(t('app.toast.agyNotFound'))
     }
-  }, [llmStatusQuery, showToast])
+  }, [llmStatusQuery, showToast, t])
 
   // Poll pipeline status
   const pipelineQuery = useQuery({
-    queryKey: ['pipeline-status'],
-    queryFn: () => api.getPipelineStatus(0),
+    queryKey: ['pipeline-status', lang],
+    queryFn: () => api.getPipelineStatus(0, lang),
     refetchInterval: (query) => (query.state.data?.running ? 2000 : 10000),
   })
 
@@ -85,10 +87,10 @@ export function App() {
   useEffect(() => {
     if (wasRunning && !pipelineRunning) {
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      showToast('Пайплайн завершил работу — список обновлён')
+      showToast(t('app.toast.pipelineDone'))
     }
     setWasRunning(pipelineRunning)
-  }, [pipelineRunning, wasRunning, qc, showToast])
+  }, [pipelineRunning, wasRunning, qc, showToast, t])
 
   const statusMutation = useMutation({
     mutationFn: ({
@@ -104,7 +106,7 @@ export function App() {
       qc.invalidateQueries({ queryKey: ['jobs'] })
     },
     onError: (e) => {
-      showToast(`Ошибка: ${e instanceof Error ? e.message : String(e)}`)
+      showToast(t('common.error', { error: e instanceof Error ? e.message : String(e) }))
     },
   })
 
@@ -112,10 +114,10 @@ export function App() {
     mutationFn: () => api.rescoreAll(),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      showToast(`Пересчитано вакансий: ${res.rescored}`)
+      showToast(t('app.toast.rescored', { count: res.rescored }))
     },
     onError: (e) => {
-      showToast(`Ошибка пересчёта: ${e instanceof Error ? e.message : String(e)}`)
+      showToast(t('app.toast.rescoreError', { error: e instanceof Error ? e.message : String(e) }))
     },
   })
 
@@ -130,36 +132,36 @@ export function App() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['jobs'] })
       qc.invalidateQueries({ queryKey: ['blacklist'] })
-      showToast('Добавлено в чёрный список и скрыто')
+      showToast(t('app.toast.blacklisted'))
     },
     onError: (e) => {
-      showToast(`Ошибка ЧС: ${e instanceof Error ? e.message : String(e)}`)
+      showToast(t('app.toast.blacklistError', { error: e instanceof Error ? e.message : String(e) }))
     },
   })
 
   const handleMarkApplied = useCallback(
     (job: JobItem) => {
       statusMutation.mutate({ jobId: job.job_id, status: 'applied' })
-      showToast(`Отмечено как Applied: ${job.company || job.title}`)
+      showToast(t('app.toast.markedApplied', { name: job.company || job.title }))
     },
-    [statusMutation, showToast]
+    [statusMutation, showToast, t]
   )
 
   const handleConfirmReject = useCallback(
     (jobId: string, reason: string) => {
       statusMutation.mutate({ jobId, status: 'rejected', reason })
       setRejectTarget(null)
-      showToast('Вакансия скрыта')
+      showToast(t('app.toast.jobHidden'))
     },
-    [statusMutation, showToast]
+    [statusMutation, showToast, t]
   )
 
   const handleRestore = useCallback(
     (job: JobItem) => {
       statusMutation.mutate({ jobId: job.job_id, status: 'saved' })
-      showToast('Вакансия восстановлена')
+      showToast(t('app.toast.jobRestored'))
     },
-    [statusMutation, showToast]
+    [statusMutation, showToast, t]
   )
 
   return (
@@ -182,9 +184,9 @@ export function App() {
             <div className="flex items-center gap-2 text-amber-200 min-w-0">
               <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
               <span className="truncate">
-                ИИ-разбор недоступен: не найден{' '}
-                <code className="px-1 py-0.5 rounded bg-amber-500/15 text-amber-100">agy</code>.
-                Поиск вакансий работает, но скоринг и анализ резюме требуют Antigravity CLI.
+                {t('app.banner.agyMissingPrefix')}{' '}
+                <code className="px-1 py-0.5 rounded bg-amber-500/15 text-amber-100">agy</code>.{' '}
+                {t('app.banner.agyMissingSuffix')}
               </span>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -193,12 +195,12 @@ export function App() {
                 onClick={() => setAgyModalOpen(true)}
                 className="px-2.5 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 border border-amber-500/40 font-medium transition cursor-pointer"
               >
-                Что делать?
+                {t('app.banner.whatToDo')}
               </button>
               <button
                 type="button"
                 onClick={() => setAgyBannerDismissed(true)}
-                title="Скрыть на эту сессию"
+                title={t('app.banner.dismissSession')}
                 className="p-1 rounded text-amber-300/70 hover:text-amber-100 hover:bg-amber-500/15 transition cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />

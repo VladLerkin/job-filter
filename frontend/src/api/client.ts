@@ -84,8 +84,8 @@ export const api = {
 
   getLlmStatus: () => request<LlmStatusResponse>('/api/pipeline/llm-status'),
 
-  getPipelineStatus: (since = 0) =>
-    request<PipelineStatusResponse>(`/api/pipeline/status?since=${since}`),
+  getPipelineStatus: (since = 0, lang: 'ru' | 'en' = 'ru') =>
+    request<PipelineStatusResponse>(`/api/pipeline/status?since=${since}&lang=${lang}`),
 
   getSearchSettings: () =>
     request<{ search_settings: SearchUiSettings }>('/api/pipeline/search-settings'),

@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2, Clipboard, Globe, Plus, Trash2 } from 'lucide-react'
 import { api } from '@/api/client'
+import { useI18n } from '@/i18n'
 
 interface BlacklistViewProps {
   onToast: (msg: string) => void
 }
 
 export function BlacklistView({ onToast }: BlacklistViewProps) {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ['blacklist'],
@@ -15,9 +17,7 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
   })
 
   const [domainInput, setDomainInput] = useState('')
-  const [reasonInput, setReasonInput] = useState(
-    'Невозможно заполнить форму (в чёрном списке)'
-  )
+  const [reasonInput, setReasonInput] = useState('')
   const [adding, setAdding] = useState(false)
 
   const boards = data?.boards || []
@@ -28,7 +28,7 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
       const text = await navigator.clipboard.readText()
       setDomainInput(text)
     } catch {
-      onToast('Нет доступа к буферу обмена')
+      onToast(t('common.clipboardError'))
     }
   }
 
@@ -39,15 +39,15 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
     try {
       await api.addBlacklist({
         domain_or_url: domainInput.trim(),
-        reason: reasonInput.trim(),
+        reason: reasonInput.trim() || t('blacklist.defaultReason'),
         hide_job: true,
       })
       setDomainInput('')
       qc.invalidateQueries({ queryKey: ['blacklist'] })
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      onToast('Домен добавлен в чёрный список')
+      onToast(t('blacklist.toast.added'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     } finally {
       setAdding(false)
     }
@@ -58,9 +58,9 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
       await api.deleteBlacklistDomain(domain)
       qc.invalidateQueries({ queryKey: ['blacklist'] })
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      onToast(`Удалён из ЧС: ${domain}`)
+      onToast(t('blacklist.toast.domainRemoved', { domain }))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -69,9 +69,9 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
       await api.deleteBlacklistCompany(companyKey)
       qc.invalidateQueries({ queryKey: ['blacklist'] })
       qc.invalidateQueries({ queryKey: ['jobs'] })
-      onToast('Компания удалена из ЧС')
+      onToast(t('blacklist.toast.companyRemoved'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -79,10 +79,10 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
     <div className="flex-1 overflow-y-auto bg-zinc-950 p-6 space-y-6">
       <div>
         <h1 className="text-base font-semibold text-zinc-100">
-          Чёрный список ATS и компаний
+          {t('blacklist.title')}
         </h1>
         <p className="text-xs text-zinc-500 mt-0.5">
-          Синхронизируется с расширением job-auto-applier и помечает проблемные формы прямо в ленте
+          {t('blacklist.subtitle')}
         </p>
       </div>
 
@@ -92,19 +92,19 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
         className="max-w-5xl p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
       >
         <div className="md:col-span-5 space-y-1">
-          <label className="text-xs text-zinc-400">Домен или URL площадки / ATS</label>
+          <label className="text-xs text-zinc-400">{t('blacklist.domainLabel')}</label>
           <div className="flex gap-1.5">
             <input
               value={domainInput}
               onChange={(e) => setDomainInput(e.target.value)}
-              placeholder="icims.com или https://..."
+              placeholder={t('blacklist.domainPlaceholder')}
               className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-100 focus:outline-none focus:border-rose-500"
             />
             <button
               type="button"
               onClick={pasteClipboard}
               className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs inline-flex items-center gap-1 cursor-pointer shrink-0"
-              title="Вставить из буфера"
+              title={t('blacklist.pasteTitle')}
             >
               <Clipboard className="w-3.5 h-3.5" />
             </button>
@@ -112,10 +112,11 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
         </div>
 
         <div className="md:col-span-5 space-y-1">
-          <label className="text-xs text-zinc-400">Причина блокировки</label>
+          <label className="text-xs text-zinc-400">{t('blacklist.reasonLabel')}</label>
           <input
             value={reasonInput}
             onChange={(e) => setReasonInput(e.target.value)}
+            placeholder={t('blacklist.defaultReason')}
             className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-rose-500"
           />
         </div>
@@ -127,13 +128,13 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
             className="w-full py-1.5 px-3 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            Добавить
+            {t('common.add')}
           </button>
         </div>
       </form>
 
       {isLoading ? (
-        <div className="p-8 text-center text-xs text-zinc-500">Загрузка...</div>
+        <div className="p-8 text-center text-xs text-zinc-500">{t('common.loading')}</div>
       ) : (
         <div className="max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Banned Domains */}
@@ -141,12 +142,12 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
             <div className="px-4 py-3 border-b border-zinc-800/80 bg-zinc-900/60 flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-200 flex items-center gap-2">
                 <Globe className="w-3.5 h-3.5 text-rose-400" />
-                Заблокированные домены ({boards.length})
+                {t('blacklist.bannedDomains', { count: boards.length })}
               </span>
             </div>
             <div className="divide-y divide-zinc-800/60">
               {boards.length === 0 ? (
-                <div className="p-5 text-xs text-zinc-500 text-center">Список пуст</div>
+                <div className="p-5 text-xs text-zinc-500 text-center">{t('blacklist.emptyList')}</div>
               ) : (
                 boards.map((b) => (
                   <div
@@ -178,12 +179,12 @@ export function BlacklistView({ onToast }: BlacklistViewProps) {
             <div className="px-4 py-3 border-b border-zinc-800/80 bg-zinc-900/60 flex items-center justify-between">
               <span className="text-xs font-semibold text-zinc-200 flex items-center gap-2">
                 <Building2 className="w-3.5 h-3.5 text-amber-400" />
-                Компании с проблемными ATS ({companies.length})
+                {t('blacklist.bannedCompanies', { count: companies.length })}
               </span>
             </div>
             <div className="divide-y divide-zinc-800/60">
               {companies.length === 0 ? (
-                <div className="p-5 text-xs text-zinc-500 text-center">Список пуст</div>
+                <div className="p-5 text-xs text-zinc-500 text-center">{t('blacklist.emptyList')}</div>
               ) : (
                 companies.map((c) => (
                   <div

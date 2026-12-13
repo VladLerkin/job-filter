@@ -1,5 +1,20 @@
 # Release Notes
 
+## v2.5.0
+**Release Date:** December 13, 2026
+
+### Features & Architecture
+- **Full English & Russian UI Localization (`frontend/src/i18n/`):**
+  - Added a lightweight, type-safe i18n system (`I18nProvider`, `useI18n`, `ru.ts`, `en.ts`) with full Russian and English dictionaries covering every view, modal, drawer, tooltip, toast, chart label, and relative timestamp.
+  - Persists the selected language in `localStorage` (`job-filter-lang`) and dynamically updates `<html lang="...">`.
+- **Live Bilingual Pipeline Logs (`job_filter/services/log_i18n.py`, `job_filter/services/pipeline_runner.py`, `job_filter/services/pipeline.py`, `job_filter/scraping/linkedin.py`, `job_filter/api/routers/pipeline.py`):**
+  - Introduced `LocalizedLog(str)` with RU/EN templates for all auto-crawl, job search, deduplication, filtering, LinkedIn retry, and AI scoring log messages while remaining 100% backward-compatible with CLI and standard `logging`.
+  - Updated `GET /api/pipeline/status?since=0&lang=<ru|en>` so switching the UI language immediately re-renders both live and completed pipeline logs in the selected language.
+
+### UI & Usability
+- **Sidebar Language Switcher (`frontend/src/components/Sidebar.tsx`):**
+  - Added a compact **RU / EN** toggle in the sidebar footer for instant language switching across the entire interface and pipeline console.
+
 ## v2.4.7
 **Release Date:** December 11, 2026
 

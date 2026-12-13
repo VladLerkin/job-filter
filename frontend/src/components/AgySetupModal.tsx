@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import type { LlmStatusResponse } from '@/api/types'
+import { useI18n } from '@/i18n'
 
 interface AgySetupModalProps {
   open: boolean
@@ -18,7 +19,7 @@ interface AgySetupModalProps {
   onClose: () => void
 }
 
-function CopyableCode({ code }: { code: string }) {
+function CopyableCode({ code, copyTitle }: { code: string; copyTitle: string }) {
   const [copied, setCopied] = useState(false)
 
   const handleCopy = () => {
@@ -33,7 +34,7 @@ function CopyableCode({ code }: { code: string }) {
       <button
         type="button"
         onClick={handleCopy}
-        title="Скопировать команду"
+        title={copyTitle}
         className="shrink-0 p-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 transition cursor-pointer"
       >
         {copied ? (
@@ -53,6 +54,7 @@ export function AgySetupModal({
   onCheckAgain,
   onClose,
 }: AgySetupModalProps) {
+  const { t } = useI18n()
   if (!open) return null
 
   const docsUrl = status?.docs_url || 'https://antigravity.google/docs/getting-started'
@@ -75,10 +77,10 @@ export function AgySetupModal({
             </div>
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">
-                Настройка ИИ-разбора (Antigravity CLI)
+                {t('agyModal.title')}
               </h2>
               <p className="text-xs text-zinc-400">
-                Локальный CLI <code className="text-zinc-300">agy</code> не найден на этом компьютере
+                {t('agyModal.subtitlePrefix')} <code className="text-zinc-300">agy</code> {t('agyModal.subtitleSuffix')}
               </p>
             </div>
           </div>
@@ -94,10 +96,9 @@ export function AgySetupModal({
         {/* Body */}
         <div className="p-5 space-y-4 text-xs text-zinc-300 leading-relaxed">
           <div className="p-3 rounded-xl bg-zinc-950/70 border border-zinc-800/80 text-zinc-400">
-            Job Filter использует <span className="text-zinc-200 font-medium">Antigravity CLI (agy)</span>{' '}
-            для ИИ-оценки вакансий, анализа PDF-резюме и разбора откликов. Без него сбор вакансий
-            и трекер откликов продолжают работать — новые вакансии просто сохраняются во вкладке{' '}
-            <span className="text-zinc-200">«Ожидают ИИ»</span>.
+            {t('agyModal.introBefore')} <span className="text-zinc-200 font-medium">Antigravity CLI (agy)</span>{' '}
+            {t('agyModal.introMid')}{' '}
+            <span className="text-zinc-200">{t('agyModal.introPendingTab')}</span>.
           </div>
 
           <div className="space-y-3">
@@ -106,10 +107,10 @@ export function AgySetupModal({
                 <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center justify-center text-[11px] font-mono">
                   1
                 </span>
-                Установите Google Antigravity и CLI <code className="text-indigo-300">agy</code>
+                {t('agyModal.step1TitlePrefix')} <code className="text-indigo-300">agy</code>
               </div>
               <p className="text-zinc-400 pl-7">
-                Скачайте Antigravity и выполните вход в аккаунт (нужна активная подписка / доступ к Antigravity).
+                {t('agyModal.step1Desc')}
               </p>
               <div className="pl-7 pt-0.5">
                 <a
@@ -118,7 +119,7 @@ export function AgySetupModal({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition"
                 >
-                  Скачать Antigravity / инструкция
+                  {t('agyModal.step1Cta')}
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
@@ -129,12 +130,12 @@ export function AgySetupModal({
                 <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center justify-center text-[11px] font-mono">
                   2
                 </span>
-                Проверьте в терминале, что <code className="text-indigo-300">agy</code> авторизован
+                {t('agyModal.step2TitlePrefix')} <code className="text-indigo-300">agy</code> {t('agyModal.step2TitleSuffix')}
               </div>
               <div className="pl-7 space-y-1.5">
-                <CopyableCode code="agy models" />
+                <CopyableCode code="agy models" copyTitle={t('agyModal.copyCommand')} />
                 <p className="text-zinc-500 text-[11px]">
-                  Если команда не найдена, убедитесь, что <code className="text-zinc-400">~/.local/bin</code> добавлен в PATH.
+                  {t('agyModal.step2HintPrefix')} <code className="text-zinc-400">~/.local/bin</code> {t('agyModal.step2HintSuffix')}
                 </p>
               </div>
             </div>
@@ -144,19 +145,19 @@ export function AgySetupModal({
                 <span className="w-5 h-5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 flex items-center justify-center text-[11px] font-mono">
                   3
                 </span>
-                Если <code className="text-indigo-300">agy</code> лежит в нестандартной папке
+                {t('agyModal.step3TitlePrefix')} <code className="text-indigo-300">agy</code> {t('agyModal.step3TitleSuffix')}
               </div>
               <div className="pl-7 space-y-1.5">
                 <p className="text-zinc-400">
-                  Укажите путь в файле <code className="text-zinc-300">.env</code>
+                  {t('agyModal.step3DescPrefix')} <code className="text-zinc-300">.env</code>
                   {dataDir ? (
                     <>
-                      {' '}внутри <code className="text-zinc-300 break-all">{dataDir}</code>
+                      {' '}{t('agyModal.step3DescIn')} <code className="text-zinc-300 break-all">{dataDir}</code>
                     </>
                   ) : null}
                   :
                 </p>
-                <CopyableCode code="AGY_BIN=/путь/к/agy" />
+                <CopyableCode code={t('agyModal.envPlaceholder')} copyTitle={t('agyModal.copyCommand')} />
               </div>
             </div>
           </div>
@@ -167,7 +168,7 @@ export function AgySetupModal({
           <div className="text-[11px] text-zinc-500 flex items-center gap-1.5 truncate">
             <Terminal className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
-              Модель по умолчанию: <code className="text-zinc-400">{status?.model || 'gemini-4-hydrogen-low'}</code>
+              {t('agyModal.defaultModel')} <code className="text-zinc-400">{status?.model || 'gemini-4-hydrogen-low'}</code>
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -176,7 +177,7 @@ export function AgySetupModal({
               onClick={onClose}
               className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 transition cursor-pointer"
             >
-              Позже
+              {t('agyModal.later')}
             </button>
             <button
               type="button"
@@ -185,7 +186,7 @@ export function AgySetupModal({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-medium transition cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
-              Проверить снова
+              {t('agyModal.checkAgain')}
             </button>
           </div>
         </div>

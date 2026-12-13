@@ -21,6 +21,7 @@ import {
 import { api } from '@/api/client'
 import type { JobItem, JobTab, JobsStats } from '@/api/types'
 import { cn, extractDomain } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 interface JobsInboxProps {
   tab: JobTab
@@ -76,17 +77,18 @@ export function JobsInbox({
   onBlacklist,
   modalOpen,
 }: JobsInboxProps) {
+  const { t } = useI18n()
   const [search, setSearch] = useState('')
   const [siteFilter, setSiteFilter] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'ai' | 'description'>('ai')
 
   const tabs: { id: JobTab; label: string; count?: number; dot?: string }[] = [
-    { id: 'top', label: 'Top ≥70', count: stats?.top_match, dot: 'bg-emerald-400' },
-    { id: 'good', label: 'Good 60–69', count: stats?.good_match, dot: 'bg-amber-400' },
-    { id: 'fair', label: 'Fair 50–59', count: stats?.fair_match, dot: 'bg-orange-400' },
-    { id: 'pending', label: 'Ждут ИИ', count: stats?.pending_llm, dot: 'bg-zinc-400' },
-    { id: 'rejected', label: 'Отсеянные', count: stats?.rejected, dot: 'bg-rose-400' },
+    { id: 'top', label: t('inbox.tab.top'), count: stats?.top_match, dot: 'bg-emerald-400' },
+    { id: 'good', label: t('inbox.tab.good'), count: stats?.good_match, dot: 'bg-amber-400' },
+    { id: 'fair', label: t('inbox.tab.fair'), count: stats?.fair_match, dot: 'bg-orange-400' },
+    { id: 'pending', label: t('inbox.tab.pending'), count: stats?.pending_llm, dot: 'bg-zinc-400' },
+    { id: 'rejected', label: t('inbox.tab.rejected'), count: stats?.rejected, dot: 'bg-rose-400' },
   ]
 
   const availableSites = useMemo(() => {
@@ -246,7 +248,7 @@ export function JobsInbox({
                     : 'text-zinc-400 hover:text-zinc-200'
                 )}
               >
-                Все
+                {t('common.all')}
               </button>
               {availableSites.map((site) => (
                 <button
@@ -271,7 +273,7 @@ export function JobsInbox({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Фильтр по названию, компании, стеку..."
+              placeholder={t('inbox.searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
             />
           </div>
@@ -283,12 +285,12 @@ export function JobsInbox({
         {/* Left List Pane */}
         <div className="w-[380px] xl:w-[420px] shrink-0 border-r border-zinc-800/80 overflow-y-auto divide-y divide-zinc-800/50">
           {loading ? (
-            <div className="p-6 text-xs text-zinc-500 text-center">Загрузка вакансий...</div>
+            <div className="p-6 text-xs text-zinc-500 text-center">{t('inbox.loading')}</div>
           ) : filteredJobs.length === 0 ? (
             <div className="p-8 text-center space-y-2">
-              <div className="text-xs font-medium text-zinc-300">Нет вакансий</div>
+              <div className="text-xs font-medium text-zinc-300">{t('inbox.emptyTitle')}</div>
               <div className="text-[11px] text-zinc-500">
-                Попробуйте переключить вкладку или сбросить поисковый фильтр
+                {t('inbox.emptyHint')}
               </div>
             </div>
           ) : (
@@ -314,10 +316,10 @@ export function JobsInbox({
                       </span>
                       {job.is_bad_board && (
                         <span
-                          title={job.bad_board_reason || 'В чёрном списке ATS'}
+                          title={job.bad_board_reason || t('inbox.badBoardTooltip')}
                           className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30"
                         >
-                          <AlertTriangle className="w-2.5 h-2.5" /> ЧС
+                          <AlertTriangle className="w-2.5 h-2.5" /> {t('inbox.badBoardBadge')}
                         </span>
                       )}
                     </div>
@@ -361,7 +363,7 @@ export function JobsInbox({
         <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-zinc-950">
           {!selectedJob ? (
             <div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
-              Выберите вакансию слева для просмотра деталей
+              {t('inbox.selectPrompt')}
             </div>
           ) : (
             <>
@@ -371,15 +373,15 @@ export function JobsInbox({
                   <div className="px-3 py-2 rounded-lg bg-rose-950/60 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
                     <span>
-                      Чёрный список ATS (<span className="font-mono">{atsDomain}</span>):{' '}
-                      {selectedJob.bad_board_reason || 'форму невозможно заполнить'}
+                      {t('inbox.badBoardBanner')} (<span className="font-mono">{atsDomain}</span>):{' '}
+                      {selectedJob.bad_board_reason || t('inbox.badBoardFallbackReason')}
                     </span>
                   </div>
                 )}
 
                 {selectedJob.rejection_reason_display && (
                   <div className="px-3 py-2 rounded-lg bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 flex items-center gap-2">
-                    <span className="font-medium">Причина отсева:</span>
+                    <span className="font-medium">{t('inbox.rejectionReasonLabel')}</span>
                     <span>{selectedJob.rejection_reason_display}</span>
                   </div>
                 )}
@@ -443,7 +445,7 @@ export function JobsInbox({
                       onClick={() => openJobUrl(selectedJob, false)}
                       className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                     >
-                      Открыть <ExternalLink className="w-3.5 h-3.5" />
+                      {t('inbox.action.open')} <ExternalLink className="w-3.5 h-3.5" />
                     </button>
 
                     {selectedJob.apply_url && (
@@ -452,7 +454,7 @@ export function JobsInbox({
                         className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                       >
                         <Zap className="w-3.5 h-3.5 text-amber-400" />
-                        Прямой Apply
+                        {t('inbox.action.directApply')}
                       </button>
                     )}
 
@@ -462,7 +464,7 @@ export function JobsInbox({
                         className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Откликнулся
+                        {t('inbox.action.applied')}
                         <kbd className="ml-0.5 text-[10px] font-mono px-1 rounded bg-emerald-950/80 text-emerald-400">
                           A
                         </kbd>
@@ -475,7 +477,7 @@ export function JobsInbox({
                         className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        Восстановить
+                        {t('inbox.action.restore')}
                       </button>
                     ) : (
                       <button
@@ -483,7 +485,7 @@ export function JobsInbox({
                         className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-rose-950/60 text-zinc-300 hover:text-rose-200 border border-zinc-800 hover:border-rose-500/40 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
                       >
                         <ThumbsDown className="w-3.5 h-3.5" />
-                        Не подходит
+                        {t('inbox.action.reject')}
                         <kbd className="ml-0.5 text-[10px] font-mono px-1 rounded bg-zinc-800 text-zinc-400">
                           X
                         </kbd>
@@ -492,11 +494,11 @@ export function JobsInbox({
 
                     <button
                       onClick={() => onBlacklist(selectedJob)}
-                      title="Добавить компанию или ATS в чёрный список"
+                      title={t('inbox.action.blacklistTitle')}
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-rose-300 border border-zinc-800 text-xs inline-flex items-center gap-1.5 transition cursor-pointer"
                     >
                       <ShieldBan className="w-3.5 h-3.5" />
-                      В ЧС
+                      {t('inbox.action.blacklist')}
                     </button>
                   </div>
 
@@ -512,7 +514,7 @@ export function JobsInbox({
                       )}
                     >
                       <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                      AI-разбор
+                      {t('inbox.detailTab.ai')}
                     </button>
                     <button
                       onClick={() => setDetailTab('description')}
@@ -524,7 +526,7 @@ export function JobsInbox({
                       )}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      Описание
+                      {t('inbox.detailTab.description')}
                     </button>
                   </div>
                 </div>
@@ -539,7 +541,7 @@ export function JobsInbox({
                       <div className="p-4 rounded-xl bg-indigo-950/25 border border-indigo-500/25 space-y-1.5">
                         <div className="text-xs font-semibold text-indigo-300 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5" />
-                          Оценка соответствия (AI Fit)
+                          {t('inbox.aiFitTitle')}
                         </div>
                         <p className="text-xs text-zinc-200 leading-relaxed">
                           {enrichment.resume_fit.summary}
@@ -554,14 +556,14 @@ export function JobsInbox({
                       <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 space-y-1.5 text-xs">
                         {enrichment.remote_policy_detail && (
                           <div className="text-zinc-300">
-                            <span className="text-zinc-500">Удалёнка: </span>
+                            <span className="text-zinc-500">{t('inbox.remoteLabel')}</span>
                             {enrichment.remote_policy_detail}
                           </div>
                         )}
                         {enrichment.location_restrictions &&
                           enrichment.location_restrictions.length > 0 && (
                             <div className="text-amber-300/90">
-                              <span className="text-zinc-500">Ограничения локации: </span>
+                              <span className="text-zinc-500">{t('inbox.locationRestrictionsLabel')}</span>
                               {enrichment.location_restrictions.join(', ')}
                             </div>
                           )}
@@ -573,7 +575,7 @@ export function JobsInbox({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/80 space-y-2.5">
                           <div className="text-xs font-medium text-emerald-400">
-                            Совпавшие навыки ({matchedSkills.length})
+                            {t('inbox.matchedSkills', { count: matchedSkills.length })}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {matchedSkills.length > 0 ? (
@@ -593,7 +595,7 @@ export function JobsInbox({
 
                         <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800/80 space-y-2.5">
                           <div className="text-xs font-medium text-amber-400">
-                            Недостающие навыки ({missingSkills.length})
+                            {t('inbox.missingSkills', { count: missingSkills.length })}
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {missingSkills.length > 0 ? (
@@ -606,7 +608,7 @@ export function JobsInbox({
                                 </span>
                               ))
                             ) : (
-                              <span className="text-xs text-zinc-500">Нет пробелов</span>
+                              <span className="text-xs text-zinc-500">{t('inbox.noGaps')}</span>
                             )}
                           </div>
                         </div>
@@ -621,7 +623,7 @@ export function JobsInbox({
                           enrichment.responsibilities.length > 0 && (
                             <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/70 space-y-2">
                               <h3 className="text-xs font-semibold text-zinc-200">
-                                Задачи и обязанности
+                                {t('inbox.responsibilities')}
                               </h3>
                               <ul className="space-y-1.5 text-xs text-zinc-400 list-disc pl-4 leading-relaxed">
                                 {enrichment.responsibilities.map((r, idx) => (
@@ -634,7 +636,7 @@ export function JobsInbox({
                         {enrichment.requirements && enrichment.requirements.length > 0 && (
                           <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/70 space-y-2">
                             <h3 className="text-xs font-semibold text-zinc-200">
-                              Требования
+                              {t('inbox.requirements')}
                             </h3>
                             <ul className="space-y-1.5 text-xs text-zinc-400 list-disc pl-4 leading-relaxed">
                               {enrichment.requirements.map((r, idx) => (
@@ -650,7 +652,7 @@ export function JobsInbox({
                     {breakdown.length > 0 && (
                       <div className="p-3.5 rounded-xl bg-zinc-900/30 border border-zinc-800/60 space-y-1.5">
                         <div className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider">
-                          Разбивка скоринга
+                          {t('inbox.scoreBreakdown')}
                         </div>
                         <div className="flex flex-wrap gap-1.5">
                           {breakdown.map((b, i) => (
@@ -669,22 +671,21 @@ export function JobsInbox({
                       matchedSkills.length === 0 &&
                       breakdown.length === 0 && (
                         <div className="p-8 rounded-xl border border-dashed border-zinc-800 text-center text-xs text-zinc-500">
-                          Эта вакансия ещё не прошла AI-разбор. Переключитесь на вкладку
-                          «Описание» или запустите «Только AI» в панели поиска.
+                          {t('inbox.notEnriched')}
                         </div>
                       )}
                   </>
                 ) : (
                   <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80">
                     {descQuery.isLoading ? (
-                      <div className="text-xs text-zinc-500">Загрузка полного описания...</div>
+                      <div className="text-xs text-zinc-500">{t('inbox.loadingDescription')}</div>
                     ) : descQuery.isError ? (
                       <div className="text-xs text-rose-400">
-                        Не удалось загрузить описание вакансии.
+                        {t('inbox.errorDescription')}
                       </div>
                     ) : (
                       <div className="text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap font-sans">
-                        {descQuery.data?.description || 'Описание отсутствует.'}
+                        {descQuery.data?.description || t('inbox.noDescription')}
                       </div>
                     )}
                   </div>
@@ -702,25 +703,25 @@ export function JobsInbox({
                     <kbd className="font-mono px-1 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
                       K
                     </kbd>{' '}
-                    навигация
+                    {t('inbox.shortcut.nav')}
                   </span>
                   <span>
                     <kbd className="font-mono px-1 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
                       O
                     </kbd>{' '}
-                    открыть
+                    {t('inbox.shortcut.open')}
                   </span>
                   <span>
                     <kbd className="font-mono px-1 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
                       A
                     </kbd>{' '}
-                    откликнулся
+                    {t('inbox.shortcut.applied')}
                   </span>
                   <span>
                     <kbd className="font-mono px-1 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-400">
                       X
                     </kbd>{' '}
-                    скрыть
+                    {t('inbox.shortcut.hide')}
                   </span>
                 </div>
                 <span className="font-mono">

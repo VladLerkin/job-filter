@@ -3,6 +3,7 @@ import {
   Briefcase,
   CalendarClock,
   CheckCircle2,
+  Globe,
   RefreshCw,
   ShieldBan,
   Sliders,
@@ -11,6 +12,7 @@ import {
   User,
 } from 'lucide-react'
 import type { JobsStats } from '@/api/types'
+import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 export type NavSection =
@@ -46,6 +48,8 @@ export function Sidebar({
   onRescore,
   rescoring,
 }: SidebarProps) {
+  const { lang, setLang, t } = useI18n()
+
   const workItems: {
     id: NavSection
     label: string
@@ -55,28 +59,28 @@ export function Sidebar({
   }[] = [
     {
       id: 'inbox',
-      label: 'Вакансии',
+      label: t('sidebar.nav.inbox'),
       icon: Briefcase,
       badge: stats?.top_match,
       accent: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/25',
     },
     {
       id: 'interviews',
-      label: 'Интервью и тестовые',
+      label: t('sidebar.nav.interviews'),
       icon: CalendarClock,
       badge: (stats?.applied_interview || 0) + (stats?.applied_offer || 0),
       accent: 'text-violet-300 bg-violet-500/15 border-violet-500/30',
     },
     {
       id: 'applied',
-      label: 'Мои отклики',
+      label: t('sidebar.nav.applied'),
       icon: CheckCircle2,
       badge: stats?.applied,
       accent: 'text-indigo-300 bg-indigo-500/15 border-indigo-500/25',
     },
     {
       id: 'analytics',
-      label: 'Аналитика',
+      label: t('sidebar.nav.analytics'),
       icon: BarChart3,
     },
   ]
@@ -87,11 +91,11 @@ export function Sidebar({
     icon: typeof User
     badge?: number
   }[] = [
-    { id: 'profile', label: 'Профиль и CV', icon: User },
-    { id: 'skills', label: 'Матрица навыков', icon: Sliders },
+    { id: 'profile', label: t('sidebar.nav.profile'), icon: User },
+    { id: 'skills', label: t('sidebar.nav.skills'), icon: Sliders },
     {
       id: 'blacklist',
-      label: 'Чёрный список ATS',
+      label: t('sidebar.nav.blacklist'),
       icon: ShieldBan,
       badge: stats?.bad_boards_count,
     },
@@ -134,12 +138,12 @@ export function Sidebar({
           {pipelineRunning ? (
             <>
               <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-              Пайплайн работает...
+              {t('sidebar.pipelineRunning')}
             </>
           ) : (
             <>
               <Sparkles className="w-3.5 h-3.5" />
-              Запустить поиск / ИИ
+              {t('sidebar.launchSearch')}
             </>
           )}
         </button>
@@ -149,7 +153,7 @@ export function Sidebar({
       <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-6">
         <div>
           <div className="px-2.5 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-            Рабочее место
+            {t('sidebar.section.workspace')}
           </div>
           <div className="space-y-0.5">
             {workItems.map((item) => {
@@ -193,7 +197,7 @@ export function Sidebar({
 
         <div>
           <div className="px-2.5 mb-1.5 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-            Настройки
+            {t('sidebar.section.settings')}
           </div>
           <div className="space-y-0.5">
             {settingsItems.map((item) => {
@@ -244,7 +248,7 @@ export function Sidebar({
             )}
           >
             <Terminal className="w-3.5 h-3.5" />
-            Логи
+            {t('sidebar.logs')}
             {pipelineRunning && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
             )}
@@ -252,14 +256,46 @@ export function Sidebar({
           <button
             onClick={onRescore}
             disabled={rescoring}
-            title="Пересчитать скоры всех вакансий"
+            title={t('sidebar.rescoreTitle')}
             className="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200 transition cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={cn('w-3.5 h-3.5', rescoring && 'animate-spin')} />
           </button>
         </div>
         <div className="flex items-center justify-between px-1 text-[11px] text-zinc-500">
-          <span>Всего в БД</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Globe className="w-3 h-3 text-zinc-500" />
+            {t('sidebar.language')}
+          </span>
+          <div className="inline-flex p-0.5 rounded-md bg-zinc-900 border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setLang('ru')}
+              className={cn(
+                'px-2 py-0.5 rounded text-[10px] font-mono font-medium transition cursor-pointer',
+                lang === 'ru'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              )}
+            >
+              RU
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang('en')}
+              className={cn(
+                'px-2 py-0.5 rounded text-[10px] font-mono font-medium transition cursor-pointer',
+                lang === 'en'
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              )}
+            >
+              EN
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center justify-between px-1 text-[11px] text-zinc-500">
+          <span>{t('sidebar.totalInDb')}</span>
           <span className="font-mono text-zinc-300">{stats?.total_in_db ?? '—'}</span>
         </div>
       </div>

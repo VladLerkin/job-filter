@@ -14,6 +14,7 @@ import {
 import { api } from '@/api/client'
 import type { CvPdfAnalysisResponse, GeoPreferences } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { useI18n } from '@/i18n'
 
 interface ProfileViewProps {
   onToast: (msg: string) => void
@@ -32,6 +33,7 @@ const DEFAULT_GEO: GeoPreferences = {
 }
 
 export function ProfileView({ onToast }: ProfileViewProps) {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ['candidate-profile'],
@@ -87,9 +89,9 @@ export function ProfileView({ onToast }: ProfileViewProps) {
         geo_preferences: payloadGeo,
       })
       qc.invalidateQueries({ queryKey: ['candidate-profile'] })
-      onToast('Профиль и настройки сохранены в БД')
+      onToast(t('profile.toast.saved'))
     } catch (e) {
-      onToast(`Ошибка сохранения: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('common.saveError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setSaving(false)
     }
@@ -142,9 +144,9 @@ export function ProfileView({ onToast }: ProfileViewProps) {
         setMacroText((g.allowed_macro_regions || []).join(', '))
         setCitizenshipsText((g.citizenships || []).join(', '))
       }
-      onToast('JSON загружен — нажмите «Сохранить в БД»')
+      onToast(t('profile.toast.jsonLoaded'))
     } catch {
-      onToast('Не удалось прочитать JSON файл')
+      onToast(t('profile.toast.jsonError'))
     }
   }
 
@@ -166,7 +168,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
       )
       setDiffTab('skills')
     } catch (err) {
-      onToast(`Ошибка анализа PDF: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('profile.toast.pdfError', { error: err instanceof Error ? err.message : String(err) }))
     } finally {
       setAnalyzingPdf(false)
     }
@@ -192,11 +194,16 @@ export function ProfileView({ onToast }: ProfileViewProps) {
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
       qc.invalidateQueries({ queryKey: ['jobs'] })
       onToast(
-        `Применено навыков: ${res.skills_applied}${res.rescored ? `, пересчитано вакансий: ${res.rescored}` : ''}`
+        res.rescored
+          ? t('profile.toast.appliedWithRescore', {
+              skills: res.skills_applied,
+              rescored: res.rescored,
+            })
+          : t('profile.toast.applied', { skills: res.skills_applied })
       )
       setAnalysis(null)
     } catch (e) {
-      onToast(`Ошибка применения: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('profile.toast.applyError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setApplyingCv(false)
     }
@@ -208,17 +215,17 @@ export function ProfileView({ onToast }: ProfileViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold text-zinc-100">
-            Профиль кандидата и CV
+            {t('profile.title')}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Используется ИИ при оценке соответствия (resume_fit) и гео-скоринге
+            {t('profile.subtitle')}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <label className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition">
             <FileUp className="w-3.5 h-3.5" />
-            Загрузить PDF резюме
+            {t('profile.uploadPdf')}
             <input
               type="file"
               accept=".pdf,application/pdf"
@@ -230,10 +237,10 @@ export function ProfileView({ onToast }: ProfileViewProps) {
             onClick={handleExportJson}
             className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" /> Export
+            <Download className="w-3.5 h-3.5" /> {t('profile.export')}
           </button>
           <label className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer">
-            <Upload className="w-3.5 h-3.5" /> Import
+            <Upload className="w-3.5 h-3.5" /> {t('profile.import')}
             <input
               type="file"
               accept=".json,application/json"
@@ -247,13 +254,13 @@ export function ProfileView({ onToast }: ProfileViewProps) {
             className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Save className="w-3.5 h-3.5" />
-            {saving ? 'Сохранение...' : 'Сохранить в БД'}
+            {saving ? t('common.saving') : t('profile.saveDb')}
           </button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="p-10 text-center text-xs text-zinc-500">Загрузка профиля...</div>
+        <div className="p-10 text-center text-xs text-zinc-500">{t('profile.loading')}</div>
       ) : (
         <div className="space-y-5 max-w-5xl">
           {/* Geo Preferences */}
@@ -261,16 +268,16 @@ export function ProfileView({ onToast }: ProfileViewProps) {
             <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <Globe className="w-4 h-4 text-indigo-400" />
-                Географические преференции и удалёнка
+                {t('profile.geo.title')}
               </div>
               <span className="text-[11px] text-zinc-500">
-                Передаются в LLM и гео-скорер
+                {t('profile.geo.subtitle')}
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Текущая локация проживания</label>
+                <label className="text-xs text-zinc-400">{t('profile.geo.currentLocation')}</label>
                 <input
                   value={geo.current_location || ''}
                   onChange={(e) => setGeo((g) => ({ ...g, current_location: e.target.value }))}
@@ -279,7 +286,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Приоритетные макрорегионы</label>
+                <label className="text-xs text-zinc-400">{t('profile.geo.macroRegions')}</label>
                 <input
                   value={macroText}
                   onChange={(e) => setMacroText(e.target.value)}
@@ -288,7 +295,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Гражданство</label>
+                <label className="text-xs text-zinc-400">{t('profile.geo.citizenship')}</label>
                 <input
                   value={citizenshipsText}
                   onChange={(e) => setCitizenshipsText(e.target.value)}
@@ -297,7 +304,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Отношение к релокации</label>
+                <label className="text-xs text-zinc-400">{t('profile.geo.relocationPolicy')}</label>
                 <select
                   value={geo.relocation_policy || 'with_sponsorship_only'}
                   onChange={(e) =>
@@ -310,10 +317,10 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                   className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none"
                 >
                   <option value="with_sponsorship_only">
-                    Только при наличии Visa Sponsorship / релокации
+                    {t('profile.geo.relocation.sponsorship')}
                   </option>
-                  <option value="no_relocation">Только чистая удалёнка</option>
-                  <option value="open_to_relocation">Активно ищу релокацию</option>
+                  <option value="no_relocation">{t('profile.geo.relocation.none')}</option>
+                  <option value="open_to_relocation">{t('profile.geo.relocation.open')}</option>
                 </select>
               </div>
             </div>
@@ -327,7 +334,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     setGeo((g) => ({ ...g, allow_worldwide_remote: e.target.checked }))
                   }
                 />
-                Высоко скорить глобальную удалёнку (Worldwide / B2B)
+                {t('profile.geo.allowWorldwide')}
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -337,7 +344,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     setGeo((g) => ({ ...g, allow_ru_remote: e.target.checked }))
                   }
                 />
-                Разрешать удалёнку на РФ (ТК / ИП РФ)
+                {t('profile.geo.allowRuRemote')}
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -350,7 +357,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     }))
                   }
                 />
-                Отсекать вакансии строго для одной чужой страны
+                {t('profile.geo.rejectSingleForeign')}
               </label>
               <label className="inline-flex items-center gap-2 cursor-pointer">
                 <input
@@ -360,13 +367,13 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     setGeo((g) => ({ ...g, reject_business_travel: e.target.checked }))
                   }
                 />
-                Отсекать вакансии с регулярными командировками
+                {t('profile.geo.rejectBusinessTravel')}
               </label>
             </div>
 
             <div className="space-y-1">
               <label className="text-xs text-zinc-400">
-                Дополнительные инструкции по локации для LLM
+                {t('profile.geo.customNotes')}
               </label>
               <textarea
                 rows={2}
@@ -380,7 +387,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
           {/* Profile & CV Textareas */}
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">
-              Профиль и пожелания (ЗП, формат контракта, B2B)
+              {t('profile.profileTextLabel')}
             </label>
             <textarea
               rows={5}
@@ -392,7 +399,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
 
           <div className="space-y-1.5">
             <label className="text-xs font-medium text-zinc-300">
-              Текст резюме (CV)
+              {t('profile.cvTextLabel')}
             </label>
             <textarea
               rows={16}
@@ -410,10 +417,10 @@ export function ProfileView({ onToast }: ProfileViewProps) {
           <div className="max-w-sm w-full p-6 rounded-2xl bg-zinc-950 border border-zinc-800 text-center space-y-3 shadow-2xl">
             <Loader2 className="w-8 h-8 text-indigo-400 animate-spin mx-auto" />
             <div className="text-sm font-semibold text-zinc-100">
-              ИИ анализирует PDF резюме...
+              {t('profile.pdfAnalyzingTitle')}
             </div>
             <p className="text-xs text-zinc-400">
-              Извлекаем текст, считаем стаж по технологиям и готовим diff матрицы навыков.
+              {t('profile.pdfAnalyzingDesc')}
             </p>
           </div>
         </div>
@@ -427,7 +434,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-indigo-400" />
-                  Результат анализа резюме
+                  {t('profile.diff.title')}
                   <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
                     {analysis.filename}
                   </span>
@@ -453,7 +460,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     diffTab === 'skills' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
                   )}
                 >
-                  Навыки ({analysis.skills_diff.length})
+                  {t('profile.diff.tabSkills', { count: analysis.skills_diff.length })}
                 </button>
                 <button
                   onClick={() => setDiffTab('text')}
@@ -462,11 +469,11 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     diffTab === 'text' ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400'
                   )}
                 >
-                  Текст CV
+                  {t('profile.diff.tabText')}
                 </button>
               </div>
               <span className="text-xs text-zinc-400">
-                Выбрано для применения: <strong className="text-zinc-100">{selectedSkillIds.size}</strong>
+                {t('profile.diff.selectedCount')} <strong className="text-zinc-100">{selectedSkillIds.size}</strong>
               </span>
             </div>
 
@@ -476,10 +483,10 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                   <thead className="border-b border-zinc-800 text-[11px] text-zinc-500">
                     <tr>
                       <th className="py-2 w-8" />
-                      <th className="py-2">Статус</th>
-                      <th className="py-2">Навык</th>
-                      <th className="py-2 text-right">Опыт (лет)</th>
-                      <th className="py-2 text-right">Баллы</th>
+                      <th className="py-2">{t('profile.diff.colStatus')}</th>
+                      <th className="py-2">{t('profile.diff.colSkill')}</th>
+                      <th className="py-2 text-right">{t('profile.diff.colYears')}</th>
+                      <th className="py-2 text-right">{t('profile.diff.colPoints')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60">
@@ -548,7 +555,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     checked={optUpdateCv}
                     onChange={(e) => setOptUpdateCv(e.target.checked)}
                   />
-                  Обновить текст CV
+                  {t('profile.diff.optUpdateCv')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -556,7 +563,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     checked={optUpdateSkills}
                     onChange={(e) => setOptUpdateSkills(e.target.checked)}
                   />
-                  Применить выбранные навыки
+                  {t('profile.diff.optUpdateSkills')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -564,7 +571,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     checked={optUpdateProfile}
                     onChange={(e) => setOptUpdateProfile(e.target.checked)}
                   />
-                  Добавить summary в профиль
+                  {t('profile.diff.optUpdateProfile')}
                 </label>
                 <label className="inline-flex items-center gap-1.5 cursor-pointer">
                   <input
@@ -572,7 +579,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                     checked={optRescore}
                     onChange={(e) => setOptRescore(e.target.checked)}
                   />
-                  Пересчитать все вакансии
+                  {t('profile.diff.optRescore')}
                 </label>
               </div>
               <div className="flex justify-end gap-2">
@@ -580,7 +587,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                   onClick={() => setAnalysis(null)}
                   className="px-4 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 cursor-pointer"
                 >
-                  Отмена
+                  {t('common.cancel')}
                 </button>
                 <button
                   onClick={handleApplyAnalysis}
@@ -588,7 +595,7 @@ export function ProfileView({ onToast }: ProfileViewProps) {
                   className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  {applyingCv ? 'Применение...' : 'Применить изменения'}
+                  {applyingCv ? t('profile.diff.applying') : t('profile.diff.apply')}
                 </button>
               </div>
             </div>

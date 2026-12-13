@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { api } from '@/api/client'
 import type { CandidateSkill, SkillCategory } from '@/api/types'
+import { useI18n } from '@/i18n'
 
 interface SkillsViewProps {
   onRescore: () => void
@@ -19,6 +20,7 @@ interface SkillsViewProps {
 }
 
 export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
+  const { t } = useI18n()
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ['skills-matrix'],
@@ -51,20 +53,20 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
       await api.saveSkillCategory(catModal)
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
       setCatModal(null)
-      onToast('Категория сохранена')
+      onToast(t('skills.toast.categorySaved'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
   const deleteCategory = async (categoryId: string) => {
-    if (!confirm(`Удалить категорию «${categoryId}»?`)) return
+    if (!confirm(t('skills.confirm.deleteCategory', { id: categoryId }))) return
     try {
       await api.deleteSkillCategory(categoryId)
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
-      onToast('Категория удалена')
+      onToast(t('skills.toast.categoryDeleted'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -83,31 +85,31 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
       })
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
       setSkillModal(null)
-      onToast('Навык сохранён')
+      onToast(t('skills.toast.skillSaved'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
   const deleteSkill = async (skillId: string) => {
-    if (!confirm(`Удалить навык «${skillId}»?`)) return
+    if (!confirm(t('skills.confirm.deleteSkill', { id: skillId }))) return
     try {
       await api.deleteSkillItem(skillId)
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
-      onToast('Навык удалён')
+      onToast(t('skills.toast.skillDeleted'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
   const handleResetDefaults = async () => {
-    if (!confirm('Сбросить категории и навыки к значениям по умолчанию?')) return
+    if (!confirm(t('skills.confirm.reset'))) return
     try {
       await api.resetSkillsDefaults()
       qc.invalidateQueries({ queryKey: ['skills-matrix'] })
-      onToast('Матрица навыков сброшена')
+      onToast(t('skills.toast.reset'))
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     }
   }
 
@@ -117,10 +119,10 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-base font-semibold text-zinc-100">
-            Матрица навыков и скоринг ({skills.length})
+            {t('skills.title', { count: skills.length })}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Баллы = min(опыт × множитель, потолок категории) или задаются вручную
+            {t('skills.subtitle')}
           </p>
         </div>
 
@@ -137,7 +139,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             }
             className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Категория
+            <Plus className="w-3.5 h-3.5" /> {t('skills.addCategory')}
           </button>
           <button
             onClick={() =>
@@ -156,13 +158,13 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             }
             className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" /> Навык
+            <Plus className="w-3.5 h-3.5" /> {t('skills.addSkill')}
           </button>
           <button
             onClick={handleResetDefaults}
             className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Сброс
+            <RotateCcw className="w-3.5 h-3.5" /> {t('common.reset')}
           </button>
           <button
             onClick={onRescore}
@@ -170,13 +172,13 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${rescoring ? 'animate-spin' : ''}`} />
-            Пересчитать вакансии
+            {t('skills.rescoreJobs')}
           </button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="p-10 text-center text-xs text-zinc-500">Загрузка матрицы...</div>
+        <div className="p-10 text-center text-xs text-zinc-500">{t('skills.loading')}</div>
       ) : (
         <div className="space-y-4 max-w-6xl">
           {categories.map((cat) => {
@@ -211,7 +213,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                       }
                       className="px-2 py-1 rounded text-[11px] text-indigo-300 hover:bg-zinc-800 cursor-pointer"
                     >
-                      + Навык
+                      {t('skills.addSkillInline')}
                     </button>
                     <button
                       onClick={() => setCatModal({ ...cat })}
@@ -229,16 +231,16 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                 </div>
 
                 {items.length === 0 ? (
-                  <div className="p-4 text-xs text-zinc-500">Нет навыков в категории</div>
+                  <div className="p-4 text-xs text-zinc-500">{t('skills.emptyCategory')}</div>
                 ) : (
                   <table className="w-full text-left text-xs">
                     <thead className="border-b border-zinc-800/60 text-[11px] text-zinc-500">
                       <tr>
-                        <th className="py-2 px-4">Навык</th>
-                        <th className="py-2 px-3 text-right">Опыт</th>
-                        <th className="py-2 px-3 text-right">Баллы</th>
-                        <th className="py-2 px-3">Синонимы (Aliases)</th>
-                        <th className="py-2 px-4 text-right">Действия</th>
+                        <th className="py-2 px-4">{t('skills.col.skill')}</th>
+                        <th className="py-2 px-3 text-right">{t('skills.col.experience')}</th>
+                        <th className="py-2 px-3 text-right">{t('skills.col.points')}</th>
+                        <th className="py-2 px-3">{t('skills.col.aliases')}</th>
+                        <th className="py-2 px-4 text-right">{t('skills.col.actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/50">
@@ -301,7 +303,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-zinc-100">Категория навыков</h3>
+              <h3 className="text-sm font-semibold text-zinc-100">{t('skills.catModal.title')}</h3>
               <button
                 type="button"
                 onClick={() => setCatModal(null)}
@@ -312,7 +314,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             </div>
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">ID (slug)</label>
+                <label className="text-xs text-zinc-400">{t('skills.catModal.id')}</label>
                 <input
                   required
                   value={catModal.category_id}
@@ -324,7 +326,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Название</label>
+                <label className="text-xs text-zinc-400">{t('skills.catModal.name')}</label>
                 <input
                   required
                   value={catModal.title}
@@ -335,7 +337,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Множитель</label>
+                  <label className="text-xs text-zinc-400">{t('skills.catModal.multiplier')}</label>
                   <input
                     type="number"
                     step="0.5"
@@ -347,7 +349,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Потолок</label>
+                  <label className="text-xs text-zinc-400">{t('skills.catModal.cap')}</label>
                   <input
                     type="number"
                     value={catModal.max_points}
@@ -358,7 +360,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Порядок</label>
+                  <label className="text-xs text-zinc-400">{t('skills.catModal.order')}</label>
                   <input
                     type="number"
                     value={catModal.sort_order}
@@ -376,13 +378,13 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                 onClick={() => setCatModal(null)}
                 className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:bg-zinc-900 cursor-pointer"
               >
-                Отмена
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
               >
-                Сохранить
+                {t('common.save')}
               </button>
             </div>
           </form>
@@ -401,7 +403,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             className="w-full max-w-md rounded-2xl bg-zinc-950 border border-zinc-800 p-5 space-y-4 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-zinc-100">Навык кандидата</h3>
+              <h3 className="text-sm font-semibold text-zinc-100">{t('skills.skillModal.title')}</h3>
               <button
                 type="button"
                 onClick={() => setSkillModal(null)}
@@ -412,7 +414,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             </div>
             <div className="space-y-3">
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Категория</label>
+                <label className="text-xs text-zinc-400">{t('skills.skillModal.category')}</label>
                 <select
                   value={skillModal.skill.category_id}
                   onChange={(e) =>
@@ -432,7 +434,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">ID (slug)</label>
+                  <label className="text-xs text-zinc-400">{t('skills.skillModal.id')}</label>
                   <input
                     required
                     value={skillModal.skill.skill_id}
@@ -447,7 +449,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Название</label>
+                  <label className="text-xs text-zinc-400">{t('skills.skillModal.name')}</label>
                   <input
                     required
                     value={skillModal.skill.name}
@@ -464,7 +466,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
               </div>
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Опыт (лет)</label>
+                  <label className="text-xs text-zinc-400">{t('skills.skillModal.years')}</label>
                   <input
                     type="number"
                     step="0.5"
@@ -483,7 +485,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs text-zinc-400">Баллы</label>
+                  <label className="text-xs text-zinc-400">{t('skills.skillModal.points')}</label>
                   <input
                     type="number"
                     value={skillModal.skill.weight_points}
@@ -511,10 +513,10 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                     })
                   }
                 />
-                Основной навык (Primary)
+                {t('skills.skillModal.primary')}
               </label>
               <div className="space-y-1">
-                <label className="text-xs text-zinc-400">Синонимы (через запятую)</label>
+                <label className="text-xs text-zinc-400">{t('skills.skillModal.aliases')}</label>
                 <input
                   value={skillModal.aliasesText}
                   onChange={(e) =>
@@ -531,13 +533,13 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                 onClick={() => setSkillModal(null)}
                 className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:bg-zinc-900 cursor-pointer"
               >
-                Отмена
+                {t('common.cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer"
               >
-                Сохранить
+                {t('common.save')}
               </button>
             </div>
           </form>

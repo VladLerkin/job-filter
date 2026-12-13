@@ -47,8 +47,8 @@ def get_llm_status():
 
 
 @router.get("/status")
-def get_pipeline_status(since: int = 0):
-    status = pipeline_runner.get_status(since=since)
+def get_pipeline_status(since: int = 0, lang: str = "ru"):
+    status = pipeline_runner.get_status(since=since, lang=lang)
     conn = connect()
     try:
         status["provider_checks"] = get_provider_check_status(conn)

@@ -22,6 +22,7 @@ from job_filter.scoring.matrix import get_skill_matrix
 from job_filter.scoring.scorer import score_vacancy_by_skill
 from job_filter.scraping.linkedin import fetch_job_details
 from job_filter.scraping.providers import scrape_site
+from job_filter.services.log_i18n import LocalizedLog
 from job_filter.utils.dedup import DeduplicationIndex, normalized_title_company_key
 from job_filter.utils.urls import extract_root_domain
 
@@ -49,22 +50,18 @@ def enrich_and_score_pending_jobs(
     rows = jobs_repo.list_pending_enrichment(conn, limit)
 
     if not rows:
-        emit("✨ Все кандидаты в базе уже обогащены через LLM.")
+        emit(LocalizedLog("enrich.all_done"))
         return 0
 
     from job_filter.llm.agy_client import check_agy_status
 
     llm_status = check_agy_status()
     if not llm_status["installed"]:
-        emit(
-            "⚠️ Antigravity CLI (`agy`) не установлен — ИИ-разбор пропущен. "
-            f"Найдено вакансий в очереди: {len(rows)} (сохранены во вкладке «Ожидают ИИ»). "
-            "Нажмите «Что делать?» в верхнем баннере интерфейса, чтобы настроить ИИ."
-        )
+        emit(LocalizedLog("enrich.agy_missing", count=len(rows)))
         return 0
 
     workers = max(1, max_workers if max_workers is not None else config.LLM_ENRICH_WORKERS)
-    emit(f"🤖 Запуск LLM-обогащения ({model}, воркеров: {workers}) и скоринга для {len(rows)} вакансий...")
+    emit(LocalizedLog("enrich.start", model=model, workers=workers, count=len(rows)))
     enriched_count = 0
 
     # Загружаем контекст кандидата, гео-преференции и матрицу навыков ОДИН раз перед циклом
@@ -81,7 +78,7 @@ def enrich_and_score_pending_jobs(
         c = r["company"] or ""
         d = r["description"] or ""
         j_loc = r["location"] if ("location" in r.keys() and r["location"]) else "Remote"
-        emit(f"🧠 [{idx}/{len(rows)}] ИИ-разбор: {t} @ {c} ({jid})...")
+        emit(LocalizedLog("enrich.item", idx=idx, total=len(rows), title=t, company=c, job_id=jid))
         try:
             enr = enrich_job(
                 title=t,
@@ -100,7 +97,7 @@ def enrich_and_score_pending_jobs(
         futures = [pool.submit(_run_single_enrich, (idx, row)) for idx, row in enumerate(rows, start=1)]
         for fut in as_completed(futures):
             if cancel_event and cancel_event.is_set():
-                emit("⏹️ Обогащение остановлено пользователем.")
+                emit(LocalizedLog("enrich.stopped"))
                 break
             idx, row, enrichment, err = fut.result()
             job_id = row["job_id"]
@@ -109,7 +106,7 @@ def enrich_and_score_pending_jobs(
             desc = row["description"] or ""
             if err is not None:
                 if not isinstance(err, InterruptedError):
-                    emit(f"  ⚠️ Ошибка LLM для {job_id}: {err}")
+                    emit(LocalizedLog("enrich.llm_error", job_id=job_id, error=str(err)))
                 continue
             try:
                 job_loc = row["location"] if ("location" in row.keys() and row["location"]) else "Remote"
@@ -159,11 +156,18 @@ def enrich_and_score_pending_jobs(
                     else "🔴 LOW/GEO"
                 )
                 emit(
-                    f"  ↳ [{job_id}] {badge} | Score: {score_res.score}/100 | {score_res.tier} | "
-                    f"Совпало: {len(score_res.matched_skills)}, Пробелов: {len(score_res.missing_skills)}"
+                    LocalizedLog(
+                        "enrich.scored",
+                        job_id=job_id,
+                        badge=badge,
+                        score=score_res.score,
+                        tier=score_res.tier,
+                        matched=len(score_res.matched_skills),
+                        missing=len(score_res.missing_skills),
+                    )
                 )
             except Exception as e:
-                emit(f"  ⚠️ Ошибка сохранения скоринга для {job_id}: {e}")
+                emit(LocalizedLog("enrich.save_error", job_id=job_id, error=str(e)))
 
     return enriched_count
 
@@ -258,7 +262,7 @@ def fetch_and_filter_jobs(
 
     conn = connect()
     processed_ids = jobs_repo.get_processed_ids(conn)
-    emit(f"🗄️ В базе уже обработано вакансий: {len(processed_ids)}")
+    emit(LocalizedLog("fetch.db_processed", count=len(processed_ids)))
 
     if isinstance(search_terms, str):
         terms = [t.strip() for t in search_terms.split(",") if t.strip()]
@@ -269,13 +273,12 @@ def fetch_and_filter_jobs(
     site = sites[0] if sites else "linkedin"
 
     frames: list[pd.DataFrame] = []
-    easy_label = " [⚡ Только Easy Apply]" if easy_apply else ""
 
     if site == "hirify" and hirify_mode == "feeds":
         from job_filter.scraping.hirify_adapter import HirifyClient, scrape_hirify_feed
         client = HirifyClient()
         if not client.is_configured():
-            emit("⚠️ HIRIFY_API_KEY не установлен. Укажите ключ в файле .env.")
+            emit(LocalizedLog("fetch.hirify_no_key"))
         else:
             try:
                 feeds = client.get_feeds()
@@ -287,18 +290,18 @@ def fetch_and_filter_jobs(
                         fid_int = int(hirify_feed_id)
                         target_feeds = [f for f in feeds if f.get("id") == fid_int]
                         if not target_feeds:
-                            target_feeds = [{"id": fid_int, "name": f"Фильтр #{fid_int}"}]
+                            target_feeds = [{"id": fid_int, "name": f"Feed #{fid_int}"}]
                     except ValueError:
                         target_feeds = active_feeds
                 else:
                     target_feeds = active_feeds
 
-                emit(f"🔍 [hirify] Поиск по сохранённым фильтрам ({len(target_feeds)} шт., за последние {hours_old}ч)...")
+                emit(LocalizedLog("fetch.hirify_feeds_start", count=len(target_feeds), hours=hours_old))
                 known_hf_ids_in_run = set(processed_ids)
                 for f_info in target_feeds:
                     fid = f_info.get("id")
                     fname = f_info.get("name") or f"Feed #{fid}"
-                    emit(f"  ↳ Сбор по фильтру '{fname}' (ID: {fid})...")
+                    emit(LocalizedLog("fetch.hirify_feed_item", name=fname, feed_id=fid))
                     df = scrape_hirify_feed(
                         feed_id=fid,
                         results_wanted=results_wanted,
@@ -308,17 +311,17 @@ def fetch_and_filter_jobs(
                     )
                     site_errors = (df.attrs or {}).get("errors") or {}
                     for err_site, err_msg in site_errors.items():
-                        emit(f"    ⚠️ [{err_site}] Сообщение: {err_msg}")
+                        emit(LocalizedLog("fetch.provider_msg_indented", site=err_site, msg=err_msg))
 
                     if not df.empty:
                         if "id" in df.columns:
                             known_hf_ids_in_run.update(df["id"].dropna().astype(str).tolist())
-                        emit(f"    ↳ Найдено вакансий: {len(df)}")
+                        emit(LocalizedLog("fetch.hirify_feed_found", count=len(df)))
                         frames.append(df)
                     else:
-                        emit(f"    ↳ По фильтру '{fname}' новых вакансий не найдено.")
+                        emit(LocalizedLog("fetch.hirify_feed_empty", name=fname))
             except Exception as e:
-                emit(f"  ⚠️ [hirify] Ошибка при сборе по фильтрам: {e}")
+                emit(LocalizedLog("fetch.hirify_error", error=str(e)))
     elif site == "freehire":
         from job_filter.scraping.freehire_adapter import DEFAULT_FREEHIRE_FACETS, scrape_freehire
         saved_fh_facets = (
@@ -329,7 +332,7 @@ def fetch_and_filter_jobs(
         eff_facets = {**DEFAULT_FREEHIRE_FACETS, **saved_fh_facets}
         blacklisted_domains = blacklist_repo.list_board_domains(conn)
         q_part = f" | q='{eff_facets.get('q')}'" if (eff_facets.get("q") or "").strip() else ""
-        emit(f"🔍 [freehire] Фасетный поиск (за последние {hours_old}ч, лимит {results_wanted}){q_part}...")
+        emit(LocalizedLog("fetch.freehire_start", hours=hours_old, limit=results_wanted, q_part=q_part))
         try:
             df = scrape_freehire(
                 facets=eff_facets,
@@ -340,29 +343,31 @@ def fetch_and_filter_jobs(
             )
             site_errors = (df.attrs or {}).get("errors") or {}
             for err_site, err_msg in site_errors.items():
-                emit(f"  ⚠️ [{err_site}] Сообщение: {err_msg}")
+                emit(LocalizedLog("fetch.provider_msg", site=err_site, msg=err_msg))
             total_avail = (df.attrs or {}).get("total_available")
             if not df.empty:
-                avail_str = f" (всего по срезу: {total_avail})" if total_avail else ""
-                emit(f"  ↳ [freehire] Получено новых карточек: {len(df)}{avail_str}")
+                if total_avail:
+                    emit(LocalizedLog("fetch.freehire_found_total", count=len(df), total=total_avail))
+                else:
+                    emit(LocalizedLog("fetch.freehire_found", count=len(df)))
                 frames.append(df)
             else:
-                emit("  ↳ [freehire] Новых вакансий по выбранным фасетам не найдено.")
+                emit(LocalizedLog("fetch.freehire_empty"))
         except Exception as e:
-            emit(f"  ⚠️ [freehire] Ошибка при фасетном сборе: {e}")
+            emit(LocalizedLog("fetch.freehire_error", error=str(e)))
     else:
         prev_had_rate_limit = False
         known_ids_in_run = set(processed_ids)
         for idx, term in enumerate(terms):
             if cancel_event and cancel_event.is_set():
-                emit("⏹️ Поиск остановлен пользователем.")
+                emit(LocalizedLog("fetch.stopped"))
                 break
             if idx > 0:
                 if site == "linkedin":
                     delay = random.uniform(10.0, 14.0) if prev_had_rate_limit else random.uniform(3.5, 6.0)
-                    emit(f"⏳ [linkedin] Пауза {delay:.1f}с перед следующим запросом '{term}'...")
+                    emit(LocalizedLog("fetch.linkedin_pause", delay=delay, term=term))
                     if cancel_event and cancel_event.wait(delay):
-                        emit("⏹️ Поиск остановлен пользователем.")
+                        emit(LocalizedLog("fetch.stopped"))
                         break
                     if not cancel_event:
                         time.sleep(delay)
@@ -370,7 +375,15 @@ def fetch_and_filter_jobs(
                     time.sleep(random.uniform(2.0, 4.0))
 
             try:
-                emit(f"🔍 Поиск [{site}] '{term}' в '{location}' (за последние {hours_old}ч){easy_label}...")
+                emit(
+                    LocalizedLog(
+                        "fetch.query_easy_apply" if easy_apply else "fetch.query",
+                        site=site,
+                        term=term,
+                        location=location,
+                        hours=hours_old,
+                    )
+                )
                 df = scrape_site(
                     site=site,
                     term=term,
@@ -388,17 +401,17 @@ def fetch_and_filter_jobs(
                 prev_had_rate_limit = bool((df.attrs or {}).get("had_rate_limit"))
                 site_errors = (df.attrs or {}).get("errors") or {}
                 for err_site, err_msg in site_errors.items():
-                    emit(f"  ⚠️ [{err_site}] Сообщение провайдера: {err_msg}")
+                    emit(LocalizedLog("fetch.provider_notice", site=err_site, msg=err_msg))
 
                 if not df.empty:
                     if "id" in df.columns:
                         known_ids_in_run.update(df["id"].dropna().astype(str).tolist())
-                    emit(f"  ↳ [{site}] Найдено по '{term}': {len(df)}")
+                    emit(LocalizedLog("fetch.query_found", site=site, term=term, count=len(df)))
                     frames.append(df)
                 else:
-                    emit(f"  ↳ [{site}] По '{term}' вакансий не найдено.")
+                    emit(LocalizedLog("fetch.query_empty", site=site, term=term))
             except Exception as e:
-                emit(f"  ⚠️ [{site}] Ошибка поиска для '{term}': {e}")
+                emit(LocalizedLog("fetch.query_error", site=site, term=term, error=str(e)))
 
     new_matches_count = 0
     if frames:
@@ -420,18 +433,23 @@ def fetch_and_filter_jobs(
 
         if dup_total > 0:
             emit(
-                f"📦 Суммарно карточек со всех запросов: {total_raw} "
-                f"→ уникальных: {unique_total} (убрано дублей: {dup_total} — "
-                f"по ID между запросами: {dup_id_count}, мульти-локации Title+Company: {dup_title_comp_count})"
+                LocalizedLog(
+                    "fetch.raw_with_dups",
+                    raw=total_raw,
+                    unique=unique_total,
+                    dup_total=dup_total,
+                    dup_id=dup_id_count,
+                    dup_tc=dup_title_comp_count,
+                )
             )
         else:
-            emit(f"📦 Суммарно карточек со всех запросов: {total_raw}")
+            emit(LocalizedLog("fetch.raw_total", raw=total_raw))
 
         new_jobs_mask = ~jobs["id"].astype(str).isin(processed_ids)
         unseen_jobs = jobs[new_jobs_mask].copy()
         skipped_seen = len(jobs) - len(unseen_jobs)
         if skipped_seen:
-            emit(f"⏭️ Пропущено уже обработанных ранее вакансий (из БД по ID): {skipped_seen}")
+            emit(LocalizedLog("fetch.skipped_seen", count=skipped_seen))
 
         # Многоуровневая дедупликация против БД (norm Title+Company, fuzzy Title, apply_url, description)
         dedup_index = DeduplicationIndex.from_records(jobs_repo.list_dedup_records(conn))
@@ -478,7 +496,7 @@ def fetch_and_filter_jobs(
             total_pre_dups = sum(pre_dup_counts.values())
             if total_pre_dups > 0:
                 details_str = ", ".join(f"{k}: {v}" for k, v in sorted(pre_dup_counts.items()))
-                emit(f"⏭️ Пропущено кросс-борд дублей до загрузки ({details_str}): {total_pre_dups}")
+                emit(LocalizedLog("fetch.skipped_pre_dups", details=details_str, count=total_pre_dups))
                 unseen_jobs = unseen_jobs.loc[kept_indices].copy()
 
         if not unseen_jobs.empty:
@@ -539,11 +557,23 @@ def fetch_and_filter_jobs(
                 if rejected_geo_prefilter > 0:
                     candidates = candidates.loc[kept_geo_indices].copy()
 
-            geo_part = f" | Отсеяно по гео-локации (до LLM): {rejected_geo_prefilter}" if rejected_geo_prefilter > 0 else ""
-            emit(
-                f"🧹 Отсеяно по заголовку: {len(rejected_by_title)}{geo_part} | "
-                f"Кандидатов для загрузки описания: {len(candidates)}"
-            )
+            if rejected_geo_prefilter > 0:
+                emit(
+                    LocalizedLog(
+                        "fetch.filter_summary_geo",
+                        title_rej=len(rejected_by_title),
+                        geo_rej=rejected_geo_prefilter,
+                        candidates=len(candidates),
+                    )
+                )
+            else:
+                emit(
+                    LocalizedLog(
+                        "fetch.filter_summary",
+                        title_rej=len(rejected_by_title),
+                        candidates=len(candidates),
+                    )
+                )
 
             required_pattern = re.compile(
                 r"\b(?:" + "|".join(re.escape(w) for w in config.REQUIRED_DESCRIPTION_KEYWORDS) + r")\b",
@@ -554,7 +584,7 @@ def fetch_and_filter_jobs(
 
             for idx, (_, row) in enumerate(candidates.iterrows(), start=1):
                 if cancel_event and cancel_event.is_set():
-                    emit("⏹️ Загрузка карточек остановлена пользователем.")
+                    emit(LocalizedLog("fetch.cards_stopped"))
                     break
                 job_id = str(row.get("id"))
                 site_val = str(row.get("site") or ("linkedin" if job_id.startswith("li-") else "other"))
@@ -570,10 +600,10 @@ def fetch_and_filter_jobs(
                 date_posted = str(row.get("date_posted", ""))
 
                 if site_val == "linkedin" or job_id.startswith("li-"):
-                    emit(f"📥 [{idx}/{len(candidates)}] [linkedin] Загрузка карточки: {title} @ {company} ({job_id})...")
+                    emit(LocalizedLog("fetch.card_linkedin", idx=idx, total=len(candidates), title=title, company=company, job_id=job_id))
                     details = fetch_job_details(session, job_id, on_retry=emit)
                     if details is None:
-                        emit(f"  ❌ Не удалось загрузить карточку {job_id}, оставляем на следующий запуск.")
+                        emit(LocalizedLog("fetch.card_failed", job_id=job_id))
                         continue
                     description = details["description"] or ""
                     seniority = details["seniority_level"]
@@ -583,7 +613,7 @@ def fetch_and_filter_jobs(
                     salary = details["salary"]
                     apply_url = details.get("apply_url")
                 else:
-                    emit(f"📥 [{idx}/{len(candidates)}] [{site_val}] Обработка карточки: {title} @ {company} ({job_id})...")
+                    emit(LocalizedLog("fetch.card_other", idx=idx, total=len(candidates), site=site_val, title=title, company=company, job_id=job_id))
                     raw_desc = row.get("description")
                     description = str(raw_desc) if pd.notna(raw_desc) and raw_desc else ""
                     raw_level = row.get("job_level")
@@ -662,15 +692,15 @@ def fetch_and_filter_jobs(
 
                 if is_match:
                     new_matches_count += 1
-                    emit(f"  ✅ Прошла базовый фильтр ({seniority or 'N/A'} | {industry or 'N/A'})")
+                    emit(LocalizedLog("fetch.card_passed", seniority=seniority or "N/A", industry=industry or "N/A"))
                 elif dup_post is not None:
-                    emit(f"  ⏭️ Дубль ({dup_post[1]} → {dup_post[0]}), пропущено.")
+                    emit(LocalizedLog("fetch.card_dup", reason=dup_post[1], orig_id=dup_post[0]))
                 else:
-                    emit(f"  ➖ Отклонено ({reject_reason}).")
+                    emit(LocalizedLog("fetch.card_rejected", reason=reject_reason))
         else:
-            emit("Все найденные карточки из поиска уже были в БД.")
+            emit(LocalizedLog("fetch.all_in_db"))
     else:
-        emit("Поисковая выдача пуста.")
+        emit(LocalizedLog("fetch.empty_results"))
 
     # Фиксируем время успешной проверки источника, если пайплайн не был прерван
     if not (cancel_event and cancel_event.is_set()):
@@ -692,7 +722,7 @@ def fetch_and_filter_jobs(
 
     if run_llm_enrichment:
         if cancel_event and cancel_event.is_set():
-            emit("⏹️ Пайплайн остановлен до запуска LLM.")
+            emit(LocalizedLog("fetch.stopped_before_llm"))
         elif new_matches_count > 0:
             enrich_and_score_pending_jobs(
                 conn,
@@ -702,7 +732,7 @@ def fetch_and_filter_jobs(
                 cancel_event=cancel_event,
             )
         else:
-            emit("⏭️ Новых кандидатов для ИИ-оценки не появилось — запуск LLM пропущен.")
+            emit(LocalizedLog("fetch.no_new_for_llm"))
 
     results = jobs_repo.list_final_matches(conn, min_score=config.FAIR_SCORE_THRESHOLD)
     conn.close()
@@ -952,19 +982,19 @@ def run_macro_pipeline(
     llm_limit = int(macro_cfg.get("llm_limit") or 50)
     steps = [s for s in (macro_cfg.get("steps") or []) if s.get("enabled")]
 
-    mode_label = (
-        "По очереди по системам (Сбор → ИИ → Скоринг)"
-        if exec_mode == "per_provider"
-        else "Сначала сбор всех карточек со всех систем → Единый ИИ-разбор в конце"
+    emit(
+        LocalizedLog(
+            "macro.start_per_provider" if exec_mode == "per_provider" else "macro.start_batch",
+            count=len(steps),
+        )
     )
-    emit(f"⚡ Старт МАКРО-ОБХОДА ({len(steps)} систем) | Режим: {mode_label}")
 
     run_llm_each = exec_mode == "per_provider"
     completed_steps = 0
 
     for step_idx, step in enumerate(steps, start=1):
         if cancel_event and cancel_event.is_set():
-            emit("⏹️ Макро-обход остановлен пользователем.")
+            emit(LocalizedLog("macro.stopped"))
             break
 
         site = (step.get("site") or "linkedin").strip().lower()
@@ -974,15 +1004,25 @@ def run_macro_pipeline(
         if hours_mode == "auto_from_last_run" and hours_since is not None:
             effective_hours = min(max(1, math.ceil(hours_since) + 1), max_auto_hours)
             emit(
-                f"🚀 === Шаг [{step_idx}/{len(steps)}]: {site.upper()} "
-                f"(последняя проверка {hours_since}ч назад → авто-окно {effective_hours}ч) ==="
+                LocalizedLog(
+                    "macro.step_auto",
+                    idx=step_idx,
+                    total=len(steps),
+                    site=site.upper(),
+                    hours_since=hours_since,
+                    hours=effective_hours,
+                )
             )
         else:
             effective_hours = default_hours
-            reason_str = "первый запуск" if hours_since is None else "фиксированный режим"
             emit(
-                f"🚀 === Шаг [{step_idx}/{len(steps)}]: {site.upper()} "
-                f"({reason_str} → окно {effective_hours}ч) ==="
+                LocalizedLog(
+                    "macro.step_first" if hours_since is None else "macro.step_fixed",
+                    idx=step_idx,
+                    total=len(steps),
+                    site=site.upper(),
+                    hours=effective_hours,
+                )
             )
 
         easy_apply = True if step.get("easy_apply") else None
@@ -1025,7 +1065,7 @@ def run_macro_pipeline(
                     break
                 eff_loc = loc
                 if loc_idx > 1:
-                    emit(f"⏳ [{site}] Переход к следующей локации '{eff_loc}' ({loc_idx}/{len(locations)})...")
+                    emit(LocalizedLog("macro.next_location", site=site, location=eff_loc, idx=loc_idx, total=len(locations)))
                 fetch_and_filter_jobs(
                     search_terms=search_terms,
                     site_names=[site],
@@ -1045,7 +1085,7 @@ def run_macro_pipeline(
         completed_steps += 1
 
     if exec_mode == "batch_all_then_llm" and not (cancel_event and cancel_event.is_set()):
-        emit("🧠 === Финальный этап макроса: единый ИИ-разбор и скоринг всех собранных карточек ===")
+        emit(LocalizedLog("macro.final_llm"))
         conn = connect()
         try:
             enrich_and_score_pending_jobs(
@@ -1058,7 +1098,7 @@ def run_macro_pipeline(
         finally:
             conn.close()
 
-    emit(f"🏁 Макро-обход завершён (выполнено систем: {completed_steps}/{len(steps)})!")
+    emit(LocalizedLog("macro.finished", completed=completed_steps, total=len(steps)))
     return {
         "completed_steps": completed_steps,
         "steps_executed": completed_steps,

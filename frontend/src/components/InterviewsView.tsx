@@ -20,6 +20,7 @@ import type {
   JobItem,
 } from '@/api/types'
 import { cn } from '@/lib/utils'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { APPLICATION_STAGES } from './ApplicationDrawer'
 
 interface InterviewsViewProps {
@@ -39,34 +40,34 @@ const INTERVIEW_STAGES = new Set<string>([
   'offer',
 ])
 
-const SUB_FILTERS: { id: string; label: string; stages?: string[] }[] = [
-  { id: 'all', label: 'Все активные' },
-  { id: 'ai_interview', label: 'AI-интервью', stages: ['ai_interview'] },
-  { id: 'hr_interview', label: 'HR-скрининг', stages: ['hr_interview', 'interview'] },
-  { id: 'test_task', label: 'Тестовое', stages: ['test_task'] },
-  { id: 'tech_interview', label: 'Техническое', stages: ['tech_interview'] },
-  { id: 'final_interview', label: 'Финал', stages: ['final_interview'] },
-  { id: 'offer', label: 'Оффер', stages: ['offer'] },
+const SUB_FILTERS: { id: string; labelKey: TranslationKey; stages?: string[] }[] = [
+  { id: 'all', labelKey: 'interviews.filter.all' },
+  { id: 'ai_interview', labelKey: 'stage.ai_interview', stages: ['ai_interview'] },
+  { id: 'hr_interview', labelKey: 'stage.hr_interview', stages: ['hr_interview', 'interview'] },
+  { id: 'test_task', labelKey: 'stage.test_task', stages: ['test_task'] },
+  { id: 'tech_interview', labelKey: 'stage.tech_interview', stages: ['tech_interview'] },
+  { id: 'final_interview', labelKey: 'stage.final_interview', stages: ['final_interview'] },
+  { id: 'offer', labelKey: 'stage.offer', stages: ['offer'] },
 ]
 
-const PLAN_STEP_TEMPLATES: { stage: string; title: string; short: string }[] = [
-  { stage: 'ai_interview', title: 'AI-интервью', short: 'AI' },
-  { stage: 'hr_interview', title: 'HR-скрининг', short: 'HR' },
-  { stage: 'test_task', title: 'Тестовое задание', short: 'Тестовое' },
-  { stage: 'tech_interview', title: 'Техническое интервью', short: 'Тех' },
-  { stage: 'final_interview', title: 'Финальное интервью', short: 'Финал' },
-  { stage: 'offer', title: 'Оффер / Обсуждение', short: 'Оффер' },
-  { stage: 'custom', title: 'Доп. этап', short: 'Свой' },
+const PLAN_STEP_TEMPLATES: { stage: string; titleKey: TranslationKey; shortKey: TranslationKey }[] = [
+  { stage: 'ai_interview', titleKey: 'plan.tpl.ai_interview.title', shortKey: 'plan.tpl.ai_interview.short' },
+  { stage: 'hr_interview', titleKey: 'plan.tpl.hr_interview.title', shortKey: 'plan.tpl.hr_interview.short' },
+  { stage: 'test_task', titleKey: 'plan.tpl.test_task.title', shortKey: 'plan.tpl.test_task.short' },
+  { stage: 'tech_interview', titleKey: 'plan.tpl.tech_interview.title', shortKey: 'plan.tpl.tech_interview.short' },
+  { stage: 'final_interview', titleKey: 'plan.tpl.final_interview.title', shortKey: 'plan.tpl.final_interview.short' },
+  { stage: 'offer', titleKey: 'plan.tpl.offer.title', shortKey: 'plan.tpl.offer.short' },
+  { stage: 'custom', titleKey: 'plan.tpl.custom.title', shortKey: 'plan.tpl.custom.short' },
 ]
 
-const STAGE_BADGE: Record<string, { label: string; cls: string }> = {
-  ai_interview: { label: 'AI-интервью', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
-  hr_interview: { label: 'HR-скрининг', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  interview: { label: 'Интервью', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  test_task: { label: 'Тестовое', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  tech_interview: { label: 'Техническое', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
-  final_interview: { label: 'Финал', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
-  offer: { label: 'Оффер', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50' },
+const STAGE_BADGE: Record<string, { labelKey: TranslationKey; cls: string }> = {
+  ai_interview: { labelKey: 'stage.ai_interview', cls: 'bg-violet-500/15 text-violet-300 border-violet-500/30' },
+  hr_interview: { labelKey: 'stage.hr_interview', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  interview: { labelKey: 'stage.interview', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+  test_task: { labelKey: 'stage.test_task', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+  tech_interview: { labelKey: 'stage.tech_interview', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
+  final_interview: { labelKey: 'stage.final_interview', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
+  offer: { labelKey: 'stage.offer', cls: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/50' },
 }
 
 function addDaysIso(days: number): string {
@@ -86,6 +87,7 @@ export function InterviewsView({
   onRefresh,
   onToast,
 }: InterviewsViewProps) {
+  const { t } = useI18n()
   const [subFilter, setSubFilter] = useState('all')
   const [onlyFollowUp, setOnlyFollowUp] = useState(false)
   const [search, setSearch] = useState('')
@@ -246,10 +248,10 @@ export function InterviewsView({
         interview_plan: plan,
       })
       setDirty(false)
-      onToast('Изменения сохранены')
+      onToast(t('interviews.saved'))
       onRefresh()
     } catch (e) {
-      onToast(`Ошибка сохранения: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('common.saveError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setSaving(false)
     }
@@ -279,7 +281,7 @@ export function InterviewsView({
                     : 'text-zinc-400 hover:text-zinc-200'
                 )}
               >
-                <span>{f.label}</span>
+                <span>{t(f.labelKey)}</span>
                 <span className="text-[11px] font-mono text-zinc-500">{cnt}</span>
               </button>
             )
@@ -297,7 +299,7 @@ export function InterviewsView({
             )}
           >
             <Clock className="w-3.5 h-3.5 text-amber-400" />
-            Фоллоу-ап
+            {t('applied.filter.followUp')}
             <span className="font-mono text-[11px]">{followUpCount}</span>
           </button>
 
@@ -307,7 +309,7 @@ export function InterviewsView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Компания, заметки..."
+              placeholder={t('interviews.searchPlaceholder')}
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-indigo-500"
             />
           </div>
@@ -319,15 +321,15 @@ export function InterviewsView({
         {/* Left List */}
         <div className="w-[340px] xl:w-[380px] shrink-0 border-r border-zinc-800/80 overflow-y-auto divide-y divide-zinc-800/50">
           {loading ? (
-            <div className="p-6 text-xs text-zinc-500 text-center">Загрузка...</div>
+            <div className="p-6 text-xs text-zinc-500 text-center">{t('common.loading')}</div>
           ) : filteredJobs.length === 0 ? (
             <div className="p-8 text-center space-y-2">
               <CalendarClock className="w-6 h-6 text-zinc-600 mx-auto" />
               <div className="text-xs font-medium text-zinc-300">
-                Нет активных интервью
+                {t('interviews.emptyTitle')}
               </div>
               <div className="text-[11px] text-zinc-500">
-                Когда отклик перейдёт на этап AI/HR-интервью, тестового или финала, он появится здесь.
+                {t('interviews.emptyHint')}
               </div>
             </div>
           ) : (
@@ -358,7 +360,7 @@ export function InterviewsView({
                           badge.cls
                         )}
                       >
-                        {badge.label}
+                        {t(badge.labelKey)}
                       </span>
                     )}
                     {job.follow_up_date && (
@@ -379,7 +381,7 @@ export function InterviewsView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="text-[13px] font-semibold text-zinc-100 line-clamp-1">
-                        {job.company || 'Unknown'}
+                        {job.company || t('common.unknown')}
                       </div>
                       <div className="text-xs text-zinc-400 line-clamp-1">{job.title}</div>
                     </div>
@@ -389,7 +391,7 @@ export function InterviewsView({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        title="Открыть оригинальную вакансию"
+                        title={t('interviews.openOriginalTitle')}
                         className="p-1 -mr-1 rounded text-zinc-500 hover:text-indigo-400 hover:bg-zinc-800 shrink-0 transition"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
@@ -402,11 +404,11 @@ export function InterviewsView({
                       <span className="inline-flex items-center gap-1.5">
                         <CheckCircle2 className="w-3 h-3 text-emerald-400" />
                         <span className="font-mono">
-                          {passed}/{steps.length} этапов
+                          {t('interviews.stepsProgress', { passed, total: steps.length })}
                         </span>
                       </span>
                     ) : (
-                      <span>План не задан</span>
+                      <span>{t('interviews.noPlan')}</span>
                     )}
                     {job.expected_salary && (
                       <span className="font-mono text-emerald-400">
@@ -424,7 +426,7 @@ export function InterviewsView({
         <div className="flex-1 flex flex-col min-w-0 min-h-0">
           {!selectedJob ? (
             <div className="flex-1 flex items-center justify-center text-xs text-zinc-500">
-              Выберите компанию слева для управления этапами интервью
+              {t('interviews.selectPrompt')}
             </div>
           ) : (
             <>
@@ -434,7 +436,7 @@ export function InterviewsView({
                   <div className="flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-zinc-500 shrink-0" />
                     <h2 className="text-base font-semibold text-zinc-100 truncate">
-                      {selectedJob.company || 'Unknown'}
+                      {selectedJob.company || t('common.unknown')}
                     </h2>
                     <span className="text-zinc-600">—</span>
                     <span className="text-sm text-zinc-300 truncate">
@@ -449,7 +451,7 @@ export function InterviewsView({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 text-[11px] font-medium transition"
                       >
-                        Открыть вакансию <ExternalLink className="w-3 h-3" />
+                        {t('drawer.openJob')} <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
                     {selectedJob.apply_url && selectedJob.apply_url !== selectedJob.url && (
@@ -459,7 +461,7 @@ export function InterviewsView({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 text-[11px] font-medium transition"
                       >
-                        ATS форма <ExternalLink className="w-3 h-3" />
+                        {t('drawer.atsForm')} <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
                     {emailUrl.trim() ? (
@@ -469,19 +471,19 @@ export function InterviewsView({
                         rel="noopener noreferrer"
                         title={
                           emailUrl.includes('#search/') && !emailUrl.includes('rfc822msgid')
-                            ? 'Открыть поиск писем в Gmail (можно вставить точную ссылку на письмо ниже)'
+                            ? t('interviews.gmailSearchTooltip')
                             : emailUrl.includes('mail.google.com')
-                              ? 'Открыть письмо в Gmail'
-                              : 'Открыть ссылку на интервью / Calendly'
+                              ? t('interviews.gmailEmailTooltip')
+                              : t('interviews.interviewLinkTooltip')
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 text-[11px] font-medium transition"
                       >
                         <Mail className="w-3 h-3" />
                         {emailUrl.includes('#search/') && !emailUrl.includes('rfc822msgid')
-                          ? 'Поиск в Gmail'
+                          ? t('drawer.gmailSearch')
                           : emailUrl.includes('mail.google.com')
-                            ? 'Письмо в Gmail'
-                            : 'Ссылка на интервью'}{' '}
+                            ? t('drawer.gmailEmail')
+                            : t('drawer.interviewLink')}{' '}
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     ) : (
@@ -491,17 +493,17 @@ export function InterviewsView({
                         )}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        title="Найти письма по этой компании в Gmail"
+                        title={t('interviews.findCompanyGmailTooltip')}
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-[11px] font-medium transition"
                       >
                         <Mail className="w-3 h-3" />
-                        Найти в Gmail <ExternalLink className="w-3 h-3" />
+                        {t('drawer.findInGmail')} <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
                     {selectedJob.applied_at && (
                       <span className="inline-flex items-center gap-1 font-mono text-[11px] text-zinc-500 ml-1">
                         <Calendar className="w-3 h-3" />
-                        Отклик: {selectedJob.applied_at.slice(0, 10)}
+                        {t('interviews.appliedLabel', { date: selectedJob.applied_at.slice(0, 10) })}
                       </span>
                     )}
                   </div>
@@ -518,7 +520,7 @@ export function InterviewsView({
                   )}
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving ? 'Сохранение...' : dirty ? 'Сохранить изменения *' : 'Сохранить'}
+                  {saving ? t('common.saving') : dirty ? t('interviews.saveDirty') : t('common.save')}
                 </button>
               </div>
 
@@ -527,7 +529,7 @@ export function InterviewsView({
                 {/* Current Stage Pills */}
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-zinc-400">
-                    Текущий статус воронки
+                    {t('interviews.currentStage')}
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
                     {APPLICATION_STAGES.map((st) => {
@@ -547,7 +549,7 @@ export function InterviewsView({
                               : 'bg-zinc-900/50 border-zinc-800 text-zinc-400 hover:text-zinc-200'
                           )}
                         >
-                          {st.label}
+                          {t(st.labelKey)}
                         </button>
                       )
                     })}
@@ -559,7 +561,7 @@ export function InterviewsView({
                   <div className="sm:col-span-5 space-y-1.5">
                     <div className="flex items-center justify-between">
                       <label className="text-xs font-medium text-amber-200 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" /> Follow-up / Пингануть
+                        <Clock className="w-3.5 h-3.5" /> {t('interviews.followUpLabel')}
                       </label>
                       <div className="flex items-center gap-1">
                         {[3, 7, 14].map((d) => (
@@ -572,7 +574,7 @@ export function InterviewsView({
                             }}
                             className="px-1.5 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 text-[10px] font-mono text-amber-300 border border-zinc-800 cursor-pointer"
                           >
-                            +{d}д
+                            {t('common.daysShort', { days: d })}
                           </button>
                         ))}
                         {followUpDate && (
@@ -601,7 +603,7 @@ export function InterviewsView({
                   </div>
                   <div className="sm:col-span-7 space-y-1.5">
                     <label className="text-xs font-medium text-amber-200">
-                      Кому написать / контакт по этапу
+                      {t('interviews.followUpContactLabel')}
                     </label>
                     <input
                       type="text"
@@ -610,7 +612,7 @@ export function InterviewsView({
                         setFollowUpContact(e.target.value)
                         setDirty(true)
                       }}
-                      placeholder="Имя HR / интервьюера, @telegram, email..."
+                      placeholder={t('interviews.followUpContactPlaceholder')}
                       className="w-full px-3 py-1.5 rounded-lg bg-zinc-950 border border-amber-500/30 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
                     />
                   </div>
@@ -620,18 +622,18 @@ export function InterviewsView({
                 <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-xs font-semibold text-zinc-200">
-                      План этапов интервью ({plan.length})
+                      {t('drawer.interviewPlanTitle', { count: plan.length })}
                     </div>
                     <div className="flex flex-wrap gap-1">
                       {PLAN_STEP_TEMPLATES.map((tpl) => (
                         <button
                           key={tpl.stage}
                           type="button"
-                          onClick={() => addPlanStep(tpl.stage, tpl.title)}
+                          onClick={() => addPlanStep(tpl.stage, t(tpl.titleKey))}
                           className="px-2 py-1 rounded-md bg-zinc-950 hover:bg-zinc-800 text-[11px] text-zinc-300 border border-zinc-800 inline-flex items-center gap-1 cursor-pointer transition"
                         >
                           <Plus className="w-2.5 h-2.5 text-indigo-400" />
-                          {tpl.short}
+                          {t(tpl.shortKey)}
                         </button>
                       ))}
                     </div>
@@ -639,7 +641,7 @@ export function InterviewsView({
 
                   {plan.length === 0 ? (
                     <div className="text-xs text-zinc-500 py-2">
-                      Добавьте этапы выше — отметка «Пройден» автоматически переведёт следующий этап в «Назначено» и обновит статус компании.
+                      {t('interviews.planEmpty')}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -669,11 +671,11 @@ export function InterviewsView({
                               }
                               className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
                             >
-                              <option value="planned">Запланирован</option>
-                              <option value="scheduled">Назначено</option>
-                              <option value="passed">Пройден</option>
-                              <option value="failed">Не пройден</option>
-                              <option value="skipped">Пропущен</option>
+                              <option value="planned">{t('plan.status.planned')}</option>
+                              <option value="scheduled">{t('plan.status.scheduled')}</option>
+                              <option value="passed">{t('plan.status.passed')}</option>
+                              <option value="failed">{t('plan.status.failed')}</option>
+                              <option value="skipped">{t('plan.status.skipped')}</option>
                             </select>
                             <input
                               type="date"
@@ -697,7 +699,7 @@ export function InterviewsView({
                             onChange={(e) =>
                               updatePlanStep(idx, { notes: e.target.value })
                             }
-                            placeholder="Заметки по этапу (ссылка на созвон, формат тестового, вопросы)..."
+                            placeholder={t('interviews.stepNotesPlaceholder')}
                             className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900/60 border border-zinc-800/80 text-xs text-zinc-300 placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
@@ -710,7 +712,7 @@ export function InterviewsView({
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <div className="sm:col-span-3 space-y-1">
                     <label className="text-xs text-zinc-400 flex items-center gap-1">
-                      <Wallet className="w-3 h-3" /> Запрошенная ЗП
+                      <Wallet className="w-3 h-3" /> {t('drawer.expectedSalary')}
                     </label>
                     <input
                       value={expectedSalary}
@@ -723,7 +725,7 @@ export function InterviewsView({
                     />
                   </div>
                   <div className="sm:col-span-3 space-y-1">
-                    <label className="text-xs text-zinc-400">Формат</label>
+                    <label className="text-xs text-zinc-400">{t('interviews.workTypeShort')}</label>
                     <select
                       value={workType}
                       onChange={(e) => {
@@ -732,7 +734,7 @@ export function InterviewsView({
                       }}
                       className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
                     >
-                      <option value="">Не указан</option>
+                      <option value="">{t('common.notSpecified')}</option>
                       <option value="remote">Remote</option>
                       <option value="hybrid">Hybrid</option>
                       <option value="onsite">Onsite</option>
@@ -740,7 +742,7 @@ export function InterviewsView({
                   </div>
                   <div className="sm:col-span-6 space-y-1">
                     <label className="text-xs text-zinc-400">
-                      Ссылка на письмо / Calendly / AI-интервью
+                      {t('interviews.emailUrlLabel')}
                     </label>
                     <div className="flex gap-1.5">
                       <input
@@ -749,7 +751,7 @@ export function InterviewsView({
                           setEmailUrl(e.target.value)
                           setDirty(true)
                         }}
-                        placeholder="https://mail.google.com/mail/u/0/#all/... или https://calendly.com/..."
+                        placeholder={t('drawer.emailUrlPlaceholder')}
                         className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
                       />
                       {emailUrl.trim() && !emailUrl.includes('mail.google.com') && (
@@ -759,7 +761,7 @@ export function InterviewsView({
                           )}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="Найти переписку по компании в Gmail"
+                          title={t('drawer.findThreadsTitle')}
                           className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-emerald-400 border border-zinc-800 text-xs inline-flex items-center gap-1 shrink-0 transition"
                         >
                           <Mail className="w-3.5 h-3.5" /> Gmail
@@ -772,7 +774,7 @@ export function InterviewsView({
                 {/* Feedback, Personal Notes, Recruiter */}
                 <div className="space-y-1">
                   <label className="text-xs text-zinc-400">
-                    Детали текущего этапа / фидбек компании
+                    {t('interviews.feedbackLabel')}
                   </label>
                   <textarea
                     rows={2}
@@ -787,7 +789,7 @@ export function InterviewsView({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs text-zinc-400">Личные заметки</label>
+                    <label className="text-xs text-zinc-400">{t('drawer.notesLabel')}</label>
                     <textarea
                       rows={4}
                       value={notes}
@@ -795,12 +797,12 @@ export function InterviewsView({
                         setNotes(e.target.value)
                         setDirty(true)
                       }}
-                      placeholder="Вопросы на созвон, впечатления, отправленное CV..."
+                      placeholder={t('interviews.notesPlaceholder')}
                       className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-zinc-400">Контакт рекрутера</label>
+                    <label className="text-xs text-zinc-400">{t('drawer.recruiterLabel')}</label>
                     <textarea
                       rows={4}
                       value={recruiter}
@@ -808,7 +810,7 @@ export function InterviewsView({
                         setRecruiter(e.target.value)
                         setDirty(true)
                       }}
-                      placeholder="Имя, email, Telegram, LinkedIn..."
+                      placeholder={t('drawer.recruiterPlaceholder')}
                       className="w-full px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                     />
                   </div>

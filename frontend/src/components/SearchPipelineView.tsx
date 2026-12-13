@@ -22,6 +22,7 @@ import type {
   ProviderCheckInfo,
 } from '@/api/types'
 import { cn, formatRelativeHours } from '@/lib/utils'
+import { useI18n, type TranslationKey } from '@/i18n'
 
 interface SearchPipelineViewProps {
   running: boolean
@@ -32,12 +33,12 @@ interface SearchPipelineViewProps {
   onToast: (msg: string) => void
 }
 
-const PROVIDERS = [
-  { id: 'linkedin', name: 'LinkedIn', desc: 'Булевы запросы и регион' },
-  { id: 'hirify', name: 'Hirify', desc: 'Remote-first AI/IT фиды' },
-  { id: 'freehire', name: 'FreeHire', desc: 'Прямые ATS с фасетами' },
-  { id: 'upwork', name: 'Upwork', desc: 'Фриланс и B2B-контракты' },
-] as const
+const PROVIDERS: readonly { id: string; name: string; descKey: TranslationKey }[] = [
+  { id: 'linkedin', name: 'LinkedIn', descKey: 'search.provider.linkedin.desc' },
+  { id: 'hirify', name: 'Hirify', descKey: 'search.provider.hirify.desc' },
+  { id: 'freehire', name: 'FreeHire', descKey: 'search.provider.freehire.desc' },
+  { id: 'upwork', name: 'Upwork', descKey: 'search.provider.upwork.desc' },
+]
 
 const DEFAULT_LOCATIONS = [
   'EMEA',
@@ -75,6 +76,7 @@ export function SearchPipelineView({
   onStarted,
   onToast,
 }: SearchPipelineViewProps) {
+  const { lang, t } = useI18n()
   const [modeTab, setModeTab] = useState<'manual' | 'macro'>('manual')
 
   // Manual search state
@@ -196,10 +198,10 @@ export function SearchPipelineView({
       if (res.ok && res.skills.length > 0) {
         setFhSkillsText(res.skills.join(', '))
         setFhFacets((prev) => ({ ...prev, skills: res.skills }))
-        onToast(`Подобрано навыков из профиля: ${res.skills.length}`)
+        onToast(t('search.toast.profileSkillsPicked', { count: res.skills.length }))
       }
     } catch {
-      onToast('Не удалось загрузить навыки из профиля')
+      onToast(t('search.toast.profileSkillsError'))
     }
   }
 
@@ -240,14 +242,14 @@ export function SearchPipelineView({
       })
       onToast(
         res.status === 'already_running'
-          ? 'Пайплайн уже запущен'
+          ? t('search.toast.alreadyRunning')
           : enrichOnly
-            ? 'Запущен AI-разбор необработанных вакансий'
-            : `Запущен поиск (${provider}) + AI`
+            ? t('search.toast.startedEnrichOnly')
+            : t('search.toast.startedSearch', { provider })
       )
       onStarted()
     } catch (e) {
-      onToast(`Ошибка запуска: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('search.toast.startError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -259,12 +261,12 @@ export function SearchPipelineView({
       const res = await api.startMacroPipeline(settingsOverride)
       onToast(
         res.status === 'already_running'
-          ? 'Пайплайн уже запущен'
-          : 'Запущен авто-обход всех включенных систем'
+          ? t('search.toast.alreadyRunning')
+          : t('search.toast.startedMacro')
       )
       onStarted()
     } catch (e) {
-      onToast(`Ошибка макроса: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('search.toast.macroError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setBusy(false)
     }
@@ -276,13 +278,13 @@ export function SearchPipelineView({
     try {
       const res = await api.saveMacroSettings(macro)
       setMacro(res.macro_settings)
-      onToast('Настройки авто-обхода сохранены')
+      onToast(t('search.toast.macroSaved'))
       setModeTab('manual')
       if (andRun) {
         await runMacro(res.macro_settings)
       }
     } catch (e) {
-      onToast(`Ошибка сохранения: ${e instanceof Error ? e.message : String(e)}`)
+      onToast(t('common.saveError', { error: e instanceof Error ? e.message : String(e) }))
     } finally {
       setSavingMacro(false)
     }
@@ -317,7 +319,7 @@ export function SearchPipelineView({
 
   const stop = async () => {
     await api.stopPipeline().catch(() => {})
-    onToast('Отправлен сигнал остановки пайплайна')
+    onToast(t('search.toast.stopSignal'))
   }
 
   const enabledMacroCount = macro?.steps.filter((s) => s.enabled).length ?? 0
@@ -363,18 +365,18 @@ export function SearchPipelineView({
       <div className="px-6 py-4 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-4 shrink-0">
         <div>
           <h1 className="text-base font-semibold text-zinc-100 flex items-center gap-2.5">
-            {modeTab === 'macro' ? 'Настройки авто-обхода (Макрос)' : 'Поиск вакансий и AI-скоринг'}
+            {modeTab === 'macro' ? t('search.title.macro') : t('search.title.manual')}
             {running && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] bg-amber-500/15 text-amber-300 border border-amber-500/30">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
-                Выполняется
+                {t('search.running')}
               </span>
             )}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
             {modeTab === 'macro'
-              ? 'Выберите площадки, порядок обхода, стратегию и глубину поиска'
-              : 'Настройка источников, фасетов FreeHire, фидов Hirify и запуск авто-обхода'}
+              ? t('search.subtitle.macro')
+              : t('search.subtitle.manual')}
           </p>
         </div>
 
@@ -385,7 +387,7 @@ export function SearchPipelineView({
               className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Square className="w-3.5 h-3.5" />
-              Остановить пайплайн
+              {t('search.stopPipeline')}
             </button>
           ) : (
             <>
@@ -396,11 +398,11 @@ export function SearchPipelineView({
                   className="px-4 py-2 bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Zap className="w-3.5 h-3.5" />
-                  Авто-обход
+                  {t('search.autoCrawl')}
                 </button>
                 <button
                   onClick={() => setModeTab((m) => (m === 'macro' ? 'manual' : 'macro'))}
-                  title="Настроить какие площадки входят в авто-обход"
+                  title={t('search.autoCrawlConfigTitle')}
                   className={cn(
                     'px-2.5 py-2 border-l border-violet-500/40 cursor-pointer transition inline-flex items-center gap-1 text-xs',
                     modeTab === 'macro'
@@ -417,7 +419,7 @@ export function SearchPipelineView({
                 className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
               >
                 <Play className="w-3.5 h-3.5" />
-                Поиск + AI ({provider})
+                {t('search.searchPlusAi', { provider })}
               </button>
               <button
                 onClick={() => runSearch(true)}
@@ -425,7 +427,7 @@ export function SearchPipelineView({
                 className="px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 disabled:opacity-50 text-zinc-200 border border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Brain className="w-3.5 h-3.5 text-emerald-400" />
-                Только AI
+                {t('search.aiOnly')}
               </button>
             </>
           )}
@@ -442,7 +444,7 @@ export function SearchPipelineView({
                 {/* Provider Selector */}
                 <div className="space-y-2">
                   <div className="text-xs font-medium text-zinc-400 uppercase tracking-wider">
-                    Источник вакансий
+                    {t('search.sourceSection')}
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     {PROVIDERS.map((p) => {
@@ -465,10 +467,10 @@ export function SearchPipelineView({
                               {p.name}
                             </span>
                             <span className="text-[10px] font-mono text-zinc-500">
-                              {formatRelativeHours(check?.last_checked_at)}
+                              {formatRelativeHours(check?.last_checked_at, lang)}
                             </span>
                           </div>
-                          <div className="text-[11px] text-zinc-500 mt-1">{p.desc}</div>
+                          <div className="text-[11px] text-zinc-500 mt-1">{t(p.descKey)}</div>
                         </button>
                       )
                     })}
@@ -478,7 +480,7 @@ export function SearchPipelineView({
                 {/* Common Parameters Bar */}
                 <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
                   <div className="sm:col-span-2 space-y-1">
-                    <label className="text-xs text-zinc-400">Локация / Регион</label>
+                    <label className="text-xs text-zinc-400">{t('search.locationLabel')}</label>
                     <input
                       list="locations-list"
                       value={location}
@@ -492,7 +494,7 @@ export function SearchPipelineView({
                     </datalist>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-zinc-400">Глубина (часов)</label>
+                    <label className="text-xs text-zinc-400">{t('search.hoursOldLabel')}</label>
                     <input
                       type="number"
                       min={1}
@@ -503,7 +505,7 @@ export function SearchPipelineView({
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs text-zinc-400">AI лимит</label>
+                    <label className="text-xs text-zinc-400">{t('search.aiLimitLabel')}</label>
                     <input
                       type="number"
                       min={1}
@@ -520,7 +522,7 @@ export function SearchPipelineView({
                   <div className="p-5 rounded-xl bg-zinc-900/40 border border-indigo-500/30 space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-indigo-300">
-                        Настройки Hirify
+                        {t('search.hirify.title')}
                       </span>
                       <div className="inline-flex p-0.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs">
                         <button
@@ -533,7 +535,7 @@ export function SearchPipelineView({
                               : 'text-zinc-400 hover:text-zinc-200'
                           )}
                         >
-                          По фильтрам (Feeds)
+                          {t('search.hirify.modeFeeds')}
                         </button>
                         <button
                           type="button"
@@ -545,21 +547,21 @@ export function SearchPipelineView({
                               : 'text-zinc-400 hover:text-zinc-200'
                           )}
                         >
-                          По строке поиска
+                          {t('search.hirify.modeCustom')}
                         </button>
                       </div>
                     </div>
 
                     {hirifyMode === 'feeds' && (
                       <div className="space-y-1.5">
-                        <label className="text-xs text-zinc-400">Сохранённый фильтр</label>
+                        <label className="text-xs text-zinc-400">{t('search.hirify.savedFilter')}</label>
                         <select
                           value={hirifyFeedId}
                           onChange={(e) => setHirifyFeedId(e.target.value)}
                           className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
                         >
                           <option value="all_active">
-                            Все активные фильтры {hirifyLoading ? '(загрузка...)' : ''}
+                            {t('search.hirify.allActive')} {hirifyLoading ? t('search.hirify.loading') : ''}
                           </option>
                           {hirifyFeeds.map((f) => (
                             <option key={String(f.id)} value={String(f.id)}>
@@ -581,7 +583,9 @@ export function SearchPipelineView({
                           FreeHire Facets
                         </span>
                         <span className="text-xs font-mono px-2.5 py-0.5 rounded-md bg-cyan-950/70 text-cyan-200 border border-cyan-700/50">
-                          {fhLoading ? 'Считаем...' : `${fhLiveTotal ?? '—'} вакансий`}
+                          {fhLoading
+                            ? t('search.freehire.counting')
+                            : t('search.freehire.jobsCount', { count: fhLiveTotal ?? '—' })}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -590,14 +594,14 @@ export function SearchPipelineView({
                           onClick={fillProfileSkills}
                           className="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-xs text-indigo-300 border border-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <Sparkles className="w-3.5 h-3.5" /> Skills из профиля
+                          <Sparkles className="w-3.5 h-3.5" /> {t('search.freehire.profileSkills')}
                         </button>
                         <button
                           type="button"
                           onClick={resetFreeHire}
                           className="px-2.5 py-1.5 rounded-lg bg-zinc-950 hover:bg-zinc-800 text-xs text-zinc-400 hover:text-zinc-200 border border-zinc-800 inline-flex items-center gap-1.5 cursor-pointer"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" /> Сброс
+                          <RotateCcw className="w-3.5 h-3.5" /> {t('common.reset')}
                         </button>
                       </div>
                     </div>
@@ -615,7 +619,7 @@ export function SearchPipelineView({
                     <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-3 border-t border-zinc-800/70">
                       <div className="md:col-span-8 space-y-1">
                         <div className="flex items-center justify-between text-xs text-zinc-400">
-                          <span>Skills (слаги через запятую)</span>
+                          <span>{t('search.freehire.skillsLabel')}</span>
                           <select
                             value={fhFacets.skills_mode || 'or'}
                             onChange={(e) =>
@@ -626,8 +630,8 @@ export function SearchPipelineView({
                             }
                             className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-[11px] text-zinc-200"
                           >
-                            <option value="or">Логика: OR (любой)</option>
-                            <option value="and">Логика: AND (все)</option>
+                            <option value="or">{t('search.freehire.logicOr')}</option>
+                            <option value="and">{t('search.freehire.logicAnd')}</option>
                           </select>
                         </div>
                         <input
@@ -645,13 +649,13 @@ export function SearchPipelineView({
                         />
                       </div>
                       <div className="md:col-span-4 space-y-1">
-                        <label className="text-xs text-zinc-400">Текстовый запрос q (опц.)</label>
+                        <label className="text-xs text-zinc-400">{t('search.freehire.queryLabel')}</label>
                         <input
                           value={fhFacets.q || ''}
                           onChange={(e) =>
                             setFhFacets((prev) => ({ ...prev, q: e.target.value }))
                           }
-                          placeholder="Ключевые слова..."
+                          placeholder={t('search.freehire.queryPlaceholder')}
                           className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-cyan-500"
                         />
                       </div>
@@ -669,7 +673,7 @@ export function SearchPipelineView({
                             }))
                           }
                         />
-                        Только свежие (fresh)
+                        {t('search.freehire.onlyFresh')}
                       </label>
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
@@ -682,7 +686,7 @@ export function SearchPipelineView({
                             }))
                           }
                         />
-                        Только EN
+                        {t('search.freehire.onlyEn')}
                       </label>
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
@@ -695,7 +699,7 @@ export function SearchPipelineView({
                             }))
                           }
                         />
-                        Без рекрутеров
+                        {t('search.freehire.noRecruiters')}
                       </label>
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
@@ -708,7 +712,7 @@ export function SearchPipelineView({
                             }))
                           }
                         />
-                        Без clearance
+                        {t('search.freehire.noClearance')}
                       </label>
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
@@ -721,7 +725,7 @@ export function SearchPipelineView({
                             }))
                           }
                         />
-                        Исключить ATS из ЧС
+                        {t('search.freehire.excludeBlacklisted')}
                       </label>
                     </div>
                   </div>
@@ -733,7 +737,7 @@ export function SearchPipelineView({
                     <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-medium text-zinc-200">
-                          Поисковые запросы (через запятую)
+                          {t('search.termsLabel')}
                         </label>
                         {provider === 'linkedin' && (
                           <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer select-none">
@@ -742,7 +746,7 @@ export function SearchPipelineView({
                               checked={easyApply}
                               onChange={(e) => setEasyApply(e.target.checked)}
                             />
-                            Только Easy Apply
+                            {t('search.easyApplyOnly')}
                           </label>
                         )}
                       </div>
@@ -758,7 +762,7 @@ export function SearchPipelineView({
               </>
             ) : !macro ? (
               <div className="p-10 text-center text-xs text-zinc-500">
-                Загрузка настроек авто-обхода...
+                {t('search.macro.loading')}
               </div>
             ) : (
               /* Macro Settings Editor */
@@ -766,7 +770,7 @@ export function SearchPipelineView({
                 {/* 1. Execution strategy */}
                 <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3">
                   <div className="text-xs font-semibold text-violet-300">
-                    1. Стратегия обхода и AI-разбора
+                    {t('search.macro.step1Title')}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <button
@@ -782,10 +786,10 @@ export function SearchPipelineView({
                       )}
                     >
                       <div className="text-xs font-semibold text-zinc-100">
-                        По каждой системе сразу (Рекомендуется)
+                        {t('search.macro.perProviderTitle')}
                       </div>
                       <div className="text-[11px] text-zinc-400 mt-1">
-                        Сбор → AI-скоринг → следующая площадка. Новые Top-вакансии появляются сразу после каждого борда.
+                        {t('search.macro.perProviderDesc')}
                       </div>
                     </button>
                     <button
@@ -801,10 +805,10 @@ export function SearchPipelineView({
                       )}
                     >
                       <div className="text-xs font-semibold text-zinc-100">
-                        Сначала собрать всё → затем общий AI
+                        {t('search.macro.batchTitle')}
                       </div>
                       <div className="text-[11px] text-zinc-400 mt-1">
-                        Быстро собирает карточки со всех включенных систем, а в конце запускает единый AI-разбор.
+                        {t('search.macro.batchDesc')}
                       </div>
                     </button>
                   </div>
@@ -813,7 +817,7 @@ export function SearchPipelineView({
                 {/* 2. Depth & Limits */}
                 <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-4">
                   <div className="text-xs font-semibold text-indigo-300">
-                    2. Глубина поиска (Hours Old) и лимиты
+                    {t('search.macro.step2Title')}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <button
@@ -829,10 +833,10 @@ export function SearchPipelineView({
                       )}
                     >
                       <div className="text-xs font-semibold text-zinc-100">
-                        Автоматически от последней проверки (+1ч)
+                        {t('search.macro.autoHoursTitle')}
                       </div>
                       <div className="text-[11px] text-zinc-400 mt-0.5">
-                        Считает время с прошлого запуска каждой площадки.
+                        {t('search.macro.autoHoursDesc')}
                       </div>
                     </button>
                     <button
@@ -846,17 +850,17 @@ export function SearchPipelineView({
                       )}
                     >
                       <div className="text-xs font-semibold text-zinc-100">
-                        Фиксированное число часов для всех
+                        {t('search.macro.fixedHoursTitle')}
                       </div>
                       <div className="text-[11px] text-zinc-400 mt-0.5">
-                        Всегда использует «Часов по умолч.» для всех систем.
+                        {t('search.macro.fixedHoursDesc')}
                       </div>
                     </button>
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                     <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Часов по умолч.</label>
+                      <label className="text-[11px] text-zinc-400">{t('search.macro.defaultHours')}</label>
                       <input
                         type="number"
                         min={1}
@@ -872,7 +876,7 @@ export function SearchPipelineView({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Макс. авто-часов</label>
+                      <label className="text-[11px] text-zinc-400">{t('search.macro.maxAutoHours')}</label>
                       <input
                         type="number"
                         min={2}
@@ -888,7 +892,7 @@ export function SearchPipelineView({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Карточек / шаг</label>
+                      <label className="text-[11px] text-zinc-400">{t('search.macro.resultsPerStep')}</label>
                       <input
                         type="number"
                         min={10}
@@ -904,7 +908,7 @@ export function SearchPipelineView({
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] text-zinc-400">Лимит AI</label>
+                      <label className="text-[11px] text-zinc-400">{t('search.macro.llmLimit')}</label>
                       <input
                         type="number"
                         min={1}
@@ -926,10 +930,10 @@ export function SearchPipelineView({
                 <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold text-emerald-300">
-                      3. Площадки в очереди авто-обхода (что включать)
+                      {t('search.macro.step3Title')}
                     </span>
                     <span className="text-[11px] text-zinc-500">
-                      Включено: {enabledMacroCount} из {macro.steps.length}
+                      {t('search.macro.enabledCount', { enabled: enabledMacroCount, total: macro.steps.length })}
                     </span>
                   </div>
 
@@ -961,11 +965,11 @@ export function SearchPipelineView({
                                 <div className="text-xs font-semibold text-zinc-100 flex items-center gap-2">
                                   <span>{info?.name || step.site}</span>
                                   <span className="text-[10px] font-mono text-zinc-500">
-                                    {formatRelativeHours(check?.last_checked_at)}
+                                    {formatRelativeHours(check?.last_checked_at, lang)}
                                   </span>
                                 </div>
                                 <div className="text-[11px] text-zinc-500">
-                                  {info?.desc}
+                                  {info ? t(info.descKey) : ''}
                                 </div>
                               </div>
                             </label>
@@ -976,7 +980,7 @@ export function SearchPipelineView({
                                 disabled={idx === 0}
                                 onClick={() => moveMacroStep(idx, -1)}
                                 className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 disabled:opacity-30 cursor-pointer"
-                                title="Выше в очереди"
+                                title={t('search.macro.moveUp')}
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -985,7 +989,7 @@ export function SearchPipelineView({
                                 disabled={idx === macro.steps.length - 1}
                                 onClick={() => moveMacroStep(idx, 1)}
                                 className="p-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 disabled:opacity-30 cursor-pointer"
-                                title="Ниже в очереди"
+                                title={t('search.macro.moveDown')}
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -997,7 +1001,7 @@ export function SearchPipelineView({
                             <div className="pt-2 border-t border-zinc-800/70 space-y-2">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <span className="text-[11px] text-zinc-400">
-                                  Локации для обхода:
+                                  {t('search.macro.locationsLabel')}
                                 </span>
                                 <label className="inline-flex items-center gap-1.5 text-[11px] text-zinc-300 cursor-pointer">
                                   <input
@@ -1047,8 +1051,8 @@ export function SearchPipelineView({
                                 }
                                 className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-200"
                               >
-                                <option value="feeds">По фильтрам (Feeds)</option>
-                                <option value="custom">По строке поиска</option>
+                                <option value="feeds">{t('search.hirify.modeFeeds')}</option>
+                                <option value="custom">{t('search.hirify.modeCustom')}</option>
                               </select>
                               {(step.hirify_mode || 'feeds') === 'feeds' && (
                                 <select
@@ -1063,7 +1067,7 @@ export function SearchPipelineView({
                                   }
                                   className="flex-1 min-w-[200px] px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-200"
                                 >
-                                  <option value="all_active">Все активные фильтры</option>
+                                  <option value="all_active">{t('search.hirify.allActive')}</option>
                                   {hirifyFeeds.map((f) => (
                                     <option key={String(f.id)} value={String(f.id)}>
                                       {f.name || f.title || `Feed #${f.id}`}
@@ -1086,7 +1090,7 @@ export function SearchPipelineView({
                     onClick={() => setModeTab('manual')}
                     className="px-4 py-2 rounded-lg text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 text-xs font-medium cursor-pointer"
                   >
-                    Отмена
+                    {t('common.cancel')}
                   </button>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -1096,7 +1100,7 @@ export function SearchPipelineView({
                       className="px-4 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
-                      Сохранить настройки
+                      {t('search.macro.saveSettings')}
                     </button>
                     <button
                       type="button"
@@ -1105,7 +1109,7 @@ export function SearchPipelineView({
                       className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                     >
                       <Zap className="w-3.5 h-3.5" />
-                      Сохранить и запустить обход
+                      {t('search.macro.saveAndRun')}
                     </button>
                   </div>
                 </div>
@@ -1118,12 +1122,12 @@ export function SearchPipelineView({
             <div className="px-4 py-3 border-b border-zinc-800/80 bg-zinc-900/60 flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
                 <Terminal className="w-3.5 h-3.5 text-indigo-400" />
-                Лог выполнения
+                {t('search.logTitle')}
               </div>
               <button
                 onClick={onClearLogs}
                 className="p-1 rounded text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 cursor-pointer"
-                title="Очистить лог"
+                title={t('search.clearLog')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -1134,7 +1138,7 @@ export function SearchPipelineView({
             >
               {logs.length > 0
                 ? logs.join('\n')
-                : 'Нажмите «Авто-обход» или «Поиск + AI», чтобы увидеть ход выполнения в реальном времени...'}
+                : t('search.logEmpty')}
             </pre>
           </div>
         </div>

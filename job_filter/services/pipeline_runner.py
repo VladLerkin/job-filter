@@ -5,6 +5,7 @@ import time
 from typing import Any
 
 from job_filter.db.connection import connect
+from job_filter.services.log_i18n import LocalizedLog
 from job_filter.services.pipeline import (
     enrich_and_score_pending_jobs,
     fetch_and_filter_jobs,
@@ -19,14 +20,14 @@ class PipelineRunner:
         self._lock = threading.Lock()
         self._running = False
         self._cancel_event = threading.Event()
-        self._logs: list[str] = []
+        self._logs: list[tuple[str, str]] = []
         self._started_at: str | None = None
         self._finished_at: str | None = None
 
     def append_log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
         with self._lock:
-            self._logs.append(f"[{ts}] {msg}")
+            self._logs.append((ts, msg))
 
     def is_running(self) -> bool:
         with self._lock:
@@ -37,16 +38,20 @@ class PipelineRunner:
             if not self._running:
                 return False
             self._cancel_event.set()
-        self.append_log("⏹️ Запрошена остановка пайплайна...")
+        self.append_log(LocalizedLog("runner.stop_requested"))
         return True
 
-    def get_status(self, since: int = 0) -> dict[str, Any]:
+    def get_status(self, since: int = 0, lang: str = "ru") -> dict[str, Any]:
         with self._lock:
+            rendered = [
+                f"[{ts}] {msg.render(lang) if isinstance(msg, LocalizedLog) else msg}"
+                for ts, msg in self._logs[since:]
+            ]
             return {
                 "running": self._running,
                 "started_at": self._started_at,
                 "finished_at": self._finished_at,
-                "logs": self._logs[since:],
+                "logs": rendered,
                 "next_index": len(self._logs),
             }
 
@@ -104,10 +109,10 @@ class PipelineRunner:
                     freehire_facets=req.get("freehire_facets"),
                     cancel_event=self._cancel_event,
                 )
-            self.append_log("✅ Пайплайн успешно завершен!")
+            self.append_log(LocalizedLog("runner.completed"))
         except Exception as e:
             logger.exception("Pipeline execution failed: %s", e)
-            self.append_log(f"❌ Ошибка выполнения пайплайна: {e}")
+            self.append_log(LocalizedLog("runner.failed", error=str(e)))
         finally:
             with self._lock:
                 self._running = False

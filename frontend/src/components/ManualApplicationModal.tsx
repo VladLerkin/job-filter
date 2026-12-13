@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { api } from '@/api/client'
 import type { ApplicationStage } from '@/api/types'
+import { useI18n } from '@/i18n'
 import { APPLICATION_STAGES } from './ApplicationDrawer'
 
 interface ManualApplicationModalProps {
@@ -17,6 +18,7 @@ export function ManualApplicationModal({
   onCreated,
   onToast,
 }: ManualApplicationModalProps) {
+  const { t } = useI18n()
   const [title, setTitle] = useState('')
   const [company, setCompany] = useState('')
   const [appliedAt, setAppliedAt] = useState(() => new Date().toISOString().slice(0, 10))
@@ -35,7 +37,7 @@ export function ManualApplicationModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) {
-      onToast('Укажите должность (Job Title)')
+      onToast(t('manualApp.titleRequired'))
       return
     }
     setSubmitting(true)
@@ -53,7 +55,7 @@ export function ManualApplicationModal({
         personal_notes: notes.trim() || null,
         recruiter_contact: recruiter.trim() || null,
       })
-      onToast('Отклик добавлен в Applied')
+      onToast(t('manualApp.toastAdded'))
       setTitle('')
       setCompany('')
       setSalary('')
@@ -64,7 +66,7 @@ export function ManualApplicationModal({
       onCreated()
       onClose()
     } catch (err) {
-      onToast(`Ошибка: ${err instanceof Error ? err.message : String(err)}`)
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
     } finally {
       setSubmitting(false)
     }
@@ -83,10 +85,10 @@ export function ManualApplicationModal({
         <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              Добавить отклик вручную
+              {t('manualApp.title')}
             </h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Для вакансий из Telegram, HeadHunter, рефералок или прямых писем
+              {t('manualApp.subtitle')}
             </p>
           </div>
           <button
@@ -101,7 +103,7 @@ export function ManualApplicationModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-3.5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-300">Должность *</label>
+              <label className="text-xs text-zinc-300">{t('manualApp.jobTitle')}</label>
               <input
                 required
                 autoFocus
@@ -112,7 +114,7 @@ export function ManualApplicationModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-300">Компания</label>
+              <label className="text-xs text-zinc-300">{t('manualApp.company')}</label>
               <input
                 value={company}
                 onChange={(e) => setCompany(e.target.value)}
@@ -124,7 +126,7 @@ export function ManualApplicationModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Дата отклика</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.appliedDate')}</label>
               <input
                 type="date"
                 value={appliedAt}
@@ -133,7 +135,7 @@ export function ManualApplicationModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Стадия</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.stage')}</label>
               <select
                 value={stage}
                 onChange={(e) => setStage(e.target.value as ApplicationStage)}
@@ -141,13 +143,13 @@ export function ManualApplicationModal({
               >
                 {APPLICATION_STAGES.map((st) => (
                   <option key={st.id} value={st.id}>
-                    {st.label}
+                    {t(st.labelKey)}
                   </option>
                 ))}
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Источник</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.source')}</label>
               <select
                 value={site}
                 onChange={(e) => setSite(e.target.value)}
@@ -166,7 +168,7 @@ export function ManualApplicationModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Запрошенная ЗП</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.expectedSalary')}</label>
               <input
                 value={salary}
                 onChange={(e) => setSalary(e.target.value)}
@@ -175,7 +177,7 @@ export function ManualApplicationModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Формат работы</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.workType')}</label>
               <select
                 value={workType}
                 onChange={(e) =>
@@ -183,7 +185,7 @@ export function ManualApplicationModal({
                 }
                 className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none"
               >
-                <option value="">Не указан</option>
+                <option value="">{t('common.notSpecified')}</option>
                 <option value="remote">Remote</option>
                 <option value="hybrid">Hybrid</option>
                 <option value="onsite">Onsite</option>
@@ -193,7 +195,7 @@ export function ManualApplicationModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Ссылка на вакансию</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.jobUrl')}</label>
               <input
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
@@ -202,7 +204,7 @@ export function ManualApplicationModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Ссылка на форму ATS</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.atsUrl')}</label>
               <input
                 value={applyUrl}
                 onChange={(e) => setApplyUrl(e.target.value)}
@@ -214,7 +216,7 @@ export function ManualApplicationModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Личные заметки</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.notes')}</label>
               <textarea
                 rows={2}
                 value={notes}
@@ -223,7 +225,7 @@ export function ManualApplicationModal({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs text-zinc-400">Контакт рекрутера</label>
+              <label className="text-xs text-zinc-400">{t('manualApp.recruiter')}</label>
               <textarea
                 rows={2}
                 value={recruiter}
@@ -240,7 +242,7 @@ export function ManualApplicationModal({
             onClick={onClose}
             className="px-3.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900 cursor-pointer"
           >
-            Отмена
+            {t('common.cancel')}
           </button>
           <button
             type="submit"
@@ -248,7 +250,7 @@ export function ManualApplicationModal({
             className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            {submitting ? 'Добавление...' : 'Добавить в Applied'}
+            {submitting ? t('manualApp.submitting') : t('manualApp.submit')}
           </button>
         </div>
       </form>
