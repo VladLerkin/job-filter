@@ -42,3 +42,4 @@ description: Check for Python (PyPI) and Frontend (npm) dependency updates, upda
    ```bash
    uv build --wheel
    ```
+3. Review `README.md` and update any mentioned Python/Node.js prerequisites, stack details, or dependency versions if they changed.
