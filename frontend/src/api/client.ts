@@ -174,9 +174,11 @@ export const api = {
     }),
 
   getFreeHireProfileSkills: () =>
-    request<{ ok: boolean; skills: string[]; error?: string }>(
-      '/api/freehire/profile-skills'
-    ),
+    request<{
+      ok: boolean
+      skills: Array<string | { slug: string; count?: number }>
+      error?: string
+    }>('/api/freehire/profile-skills'),
 
   getAnalytics: (days = 0) =>
     request<AnalyticsResponse>(`/api/jobs/analytics?days=${days}`),

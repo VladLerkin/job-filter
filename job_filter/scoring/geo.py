@@ -11,7 +11,7 @@ _US_STATE_CODES_RE = (
 )
 _EXPLICIT_US_LOCATION_RE = re.compile(
     rf"(?:,\s*(?:{_US_STATE_CODES_RE})\b(?:\s*,\s*(?:USA|US|United\s+States))?|"
-    r"\b(?:united\s+states|u\.s\.a\.?)\b|"
+    r"\b(?:united\s+states|u\.s\.a\.?|usa)\b|"
     r"\b(?:new\s+york|san\s+francisco|los\s+angeles|austin|seattle|boston|chicago|"
     r"atlanta|denver|miami|dallas|houston|washington\s+dc|philadelphia|phoenix|"
     r"san\s+diego|minneapolis|detroit|raleigh|charlotte|salt\s+lake\s+city|portland)"

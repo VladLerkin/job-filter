@@ -183,13 +183,20 @@ export interface FreeHireFacetsConfig {
   ai_archetype?: string[]
   category?: string[]
   seniority?: string[]
+  seniority_exclude?: string[]
   work_mode?: string[]
+  work_mode_remote_anywhere?: boolean
+  work_mode_remote_regions?: string[]
   regions?: string[]
   remote_anywhere?: boolean
   skills?: string[]
   skills_mode?: 'or' | 'and'
   reality?: string[]
   posting_language?: string[]
+  is_tech?: string[]
+  equity_exclude?: string[]
+  via_recruiter?: boolean | null
+  requires_clearance?: boolean | null
   exclude_recruiters?: boolean
   exclude_clearance?: boolean
   exclude_blacklisted_ats?: boolean
@@ -424,7 +431,7 @@ export interface SearchUiSettings {
   easy_apply?: boolean
   hirify_mode?: 'feeds' | 'custom'
   hirify_feed_id?: string | number | null
-  freehire_facets?: Record<string, unknown> | null
+  freehire_facets?: FreeHireFacetsConfig | Record<string, unknown> | null
 }
 
 export interface RunPipelinePayload {

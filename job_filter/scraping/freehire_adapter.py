@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import json
 import logging
 import math
 import re
@@ -136,6 +137,7 @@ ATS_DOMAIN_TO_FREEHIRE_SOURCE: dict[str, str] = {
     "personio.com": "personio",
     "teamtailor.com": "teamtailor",
     "jazzhr.com": "jazzhr",
+    "dice.com": "dice",
 }
 
 _BASE_FACETS_CACHE: dict[str, Any] = {"ts": 0.0, "data": None}
@@ -294,6 +296,102 @@ def _format_salary(job: dict[str, Any]) -> str | None:
     if s_max is not None:
         return f"up to {curr} {s_max:,.0f}/{period}"
     return None
+
+
+_DICE_UUID_RE = re.compile(
+    r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})",
+    re.IGNORECASE,
+)
+_JSON_LD_SCRIPT_RE = re.compile(
+    r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _extract_dice_uuid(external_id: Any) -> str | None:
+    if not external_id:
+        return None
+    m = _DICE_UUID_RE.search(str(external_id))
+    return m.group(1).lower() if m else None
+
+
+def _extract_json_ld_locations(data: dict[str, Any]) -> list[str]:
+    names: list[str] = []
+
+    def _add(val: Any) -> None:
+        if isinstance(val, str):
+            s = val.strip()
+            if s and s not in names:
+                names.append(s)
+
+    req = data.get("applicantLocationRequirements")
+    req_items = req if isinstance(req, list) else ([req] if isinstance(req, dict) else [])
+    for entry in req_items:
+        if isinstance(entry, dict):
+            _add(entry.get("name"))
+        elif isinstance(entry, str):
+            _add(entry)
+
+    if not names:
+        job_loc = data.get("jobLocation")
+        loc_items = job_loc if isinstance(job_loc, list) else ([job_loc] if isinstance(job_loc, dict) else [])
+        for entry in loc_items:
+            if not isinstance(entry, dict):
+                continue
+            addr = entry.get("address")
+            if isinstance(addr, dict):
+                parts = [
+                    str(addr.get(k)).strip()
+                    for k in ("addressLocality", "addressRegion", "addressCountry")
+                    if addr.get(k)
+                ]
+                if parts:
+                    _add(", ".join(parts))
+            elif isinstance(addr, str):
+                _add(addr)
+    return names
+
+
+def _fetch_dice_job_meta(
+    session: requests.Session,
+    dice_uuid: str,
+    timeout: float = 8.0,
+) -> tuple[str | None, str | None]:
+    """Подтягивает applicantLocationRequirements / jobLocation и employmentType из JSON-LD страницы Dice."""
+    url = f"https://www.dice.com/job-detail/{dice_uuid}"
+    try:
+        resp = session.get(
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36",
+                "Accept": "text/html,application/xhtml+xml",
+            },
+            timeout=timeout,
+        )
+        if resp.status_code != 200 or not resp.text:
+            return None, None
+    except Exception as exc:
+        logger.debug("Не удалось получить метаданные Dice %s: %s", dice_uuid, exc)
+        return None, None
+
+    for raw_block in _JSON_LD_SCRIPT_RE.findall(resp.text):
+        try:
+            payload = json.loads(raw_block)
+        except Exception:
+            continue
+        candidates = payload if isinstance(payload, list) else [payload]
+        for obj in candidates:
+            if not isinstance(obj, dict) or obj.get("@type") != "JobPosting":
+                continue
+            locs = _extract_json_ld_locations(obj)
+            loc_str = ", ".join(locs[:3]) if locs else None
+            emp = obj.get("employmentType")
+            if isinstance(emp, list):
+                emp_str = ", ".join(str(x).strip() for x in emp if x) or None
+            else:
+                emp_str = str(emp).strip() if emp else None
+            return loc_str, emp_str
+    return None, None
 
 
 def _format_location(job: dict[str, Any]) -> str:
@@ -500,6 +598,26 @@ def scrape_freehire(
             direct_url = (item.get("url") or "").strip() or None
             freehire_url = f"https://freehire.me/jobs/{slug}"
 
+            item_for_loc = item
+            job_type = enr.get("employment_type") or item.get("employment_type") or None
+            source_name = (item.get("source") or "").strip().lower()
+            if source_name == "dice":
+                dice_uuid = _extract_dice_uuid(item.get("external_id"))
+                if dice_uuid:
+                    if not direct_url:
+                        direct_url = f"https://www.dice.com/job-detail/{dice_uuid}"
+                    has_explicit_geo = bool(
+                        (item.get("location") or "").strip()
+                        or (item.get("countries") or [])
+                        or (item.get("regions") or [])
+                    )
+                    if not has_explicit_geo:
+                        dice_loc, dice_emp = _fetch_dice_job_meta(fh.session, dice_uuid)
+                        if dice_loc:
+                            item_for_loc = {**item, "location": dice_loc}
+                        if not job_type and dice_emp:
+                            job_type = dice_emp
+
             rows.append({
                 "id": job_key,
                 "site": "freehire",
@@ -507,13 +625,13 @@ def scrape_freehire(
                 "job_url_direct": direct_url,
                 "title": (item.get("title") or "Unknown Title").strip(),
                 "company": (item.get("company") or "Unknown Company").strip(),
-                "location": _format_location(item),
+                "location": _format_location(item_for_loc),
                 "date_posted": posted_dt.strftime("%Y-%m-%d") if posted_dt else str(posted_raw or ""),
                 "salary": _format_salary(item),
                 "description": (item.get("description") or "").strip(),
                 "is_remote": is_remote,
                 "job_level": enr.get("seniority") or None,
-                "job_type": enr.get("employment_type") or None,
+                "job_type": job_type,
             })
 
         if stop_due_to_age or len(items) < page_size:

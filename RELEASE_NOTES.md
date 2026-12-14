@@ -1,5 +1,26 @@
 # Release Notes
 
+## v2.5.3
+**Release Date:** December 15, 2026
+
+### Integrations & Scraping
+- **FreeHire Dice Location & Contract Enrichment (`job_filter/scraping/freehire_adapter.py`, `job_filter/scoring/geo.py`, `job_filter/services/pipeline.py`, `tests/test_freehire_adapter.py`):**
+  - Automatically fetches Dice JSON-LD (`applicantLocationRequirements`, `jobLocation`, `employmentType`) for `source == "dice"` FreeHire vacancies that lack explicit geo metadata, populating `location` (e.g. `Remote (USA)`) and `job_url_direct` for deduplication.
+  - Added `"dice.com": "dice"` mapping to `ATS_DOMAIN_TO_FREEHIRE_SOURCE`.
+  - Extended pre-LLM non-target geo filtering (`detect_non_target_card_location`) to cover `freehire` alongside `linkedin`, and added `\busa\b` matching to `_EXPLICIT_US_LOCATION_RE`.
+
+### UI & Usability
+- **Restored FreeHire Facets Presets & Per-Provider Regions (`frontend/src/components/SearchPipelineView.tsx`, `frontend/src/api/types.ts`):**
+  - Restored ready-made FreeHire facet presets (`AI Archetype`, `Category`, `Seniority`, `Work Mode`, `Remote Regions`) with live API counts, clickable suggested skill chips, and the `Remote Anywhere (Worldwide)` toggle.
+  - Restored per-provider location presets (`LinkedIn`, `Hirify`, `Upwork`, `FreeHire`), independent per-provider location state, and synced FreeHire facets with Macro Pipeline settings.
+- **Live Sidebar & Analytics Refresh (`frontend/src/App.tsx`):**
+  - Increased `jobsQuery` polling cadence to 5 seconds while a pipeline is running so `Total in DB` reflects fast Hirify and FreeHire runs in real time, and invalidated `['analytics']` on pipeline completion.
+
+### Bug Fixes
+- **FreeHire `Profile Skills` & Filter Key Fixes (`frontend/src/components/SearchPipelineView.tsx`, `frontend/src/api/client.ts`):**
+  - Fixed `Profile Skills` inserting `[object Object]` by extracting `.slug` from `/api/freehire/profile-skills` response items.
+  - Fixed FreeHire filter field names to match backend expectations (`work_mode_remote_anywhere`, `work_mode_remote_regions`, `via_recruiter`, `requires_clearance`).
+
 ## v2.5.2
 **Release Date:** December 14, 2026
 

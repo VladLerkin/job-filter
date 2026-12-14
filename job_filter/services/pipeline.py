@@ -534,7 +534,11 @@ def fetch_and_filter_jobs(
                     raw_loc = row.get("location")
                     loc_str = str(raw_loc) if pd.notna(raw_loc) and raw_loc else None
                     r_title = str(row.get("title", "") or "")
-                    geo_rej = detect_non_target_card_location(loc_str, r_title) if r_site == "linkedin" else None
+                    geo_rej = (
+                        detect_non_target_card_location(loc_str, r_title)
+                        if r_site in ("linkedin", "freehire")
+                        else None
+                    )
                     if geo_rej:
                         rejected_geo_prefilter += 1
                         raw_rem = row.get("is_remote")

@@ -40,13 +40,22 @@ export function App() {
     return () => clearTimeout(t)
   }, [toast])
 
+  // Poll pipeline status
+  const pipelineQuery = useQuery({
+    queryKey: ['pipeline-status', lang],
+    queryFn: () => api.getPipelineStatus(0, lang),
+    refetchInterval: (query) => (query.state.data?.running ? 2000 : 10000),
+  })
+
+  const pipelineRunning = Boolean(pipelineQuery.data?.running)
+
   const activeJobTab: JobTab =
     nav === 'applied' || nav === 'interviews' ? 'applied' : inboxTab
 
   const jobsQuery = useQuery({
     queryKey: ['jobs', activeJobTab],
     queryFn: () => api.listJobs(activeJobTab),
-    refetchInterval: 30_000,
+    refetchInterval: pipelineRunning ? 5_000 : 30_000,
   })
 
   // Check Antigravity CLI (`agy`) availability
@@ -67,26 +76,18 @@ export function App() {
     }
   }, [llmStatusQuery, showToast, t])
 
-  // Poll pipeline status
-  const pipelineQuery = useQuery({
-    queryKey: ['pipeline-status', lang],
-    queryFn: () => api.getPipelineStatus(0, lang),
-    refetchInterval: (query) => (query.state.data?.running ? 2000 : 10000),
-  })
-
-  const pipelineRunning = Boolean(pipelineQuery.data?.running)
-
   useEffect(() => {
     if (pipelineQuery.data?.logs && pipelineQuery.data.logs.length > 0) {
       setLogs(pipelineQuery.data.logs)
     }
   }, [pipelineQuery.data?.logs])
 
-  // Refresh jobs when pipeline finishes
+  // Refresh jobs & analytics when pipeline finishes
   const [wasRunning, setWasRunning] = useState(false)
   useEffect(() => {
     if (wasRunning && !pipelineRunning) {
       qc.invalidateQueries({ queryKey: ['jobs'] })
+      qc.invalidateQueries({ queryKey: ['analytics'] })
       showToast(t('app.toast.pipelineDone'))
     }
     setWasRunning(pipelineRunning)

@@ -40,32 +40,119 @@ const PROVIDERS: readonly { id: string; name: string; descKey: TranslationKey }[
   { id: 'upwork', name: 'Upwork', descKey: 'search.provider.upwork.desc' },
 ]
 
-const DEFAULT_LOCATIONS = [
-  'EMEA',
-  'Worldwide',
-  'European Union',
-  'United Kingdom',
-  'Germany',
-  'Netherlands',
-  'Poland',
-  'United States',
-]
+const PROVIDER_LOCATIONS: Record<string, readonly string[]> = {
+  linkedin: [
+    'EMEA',
+    'Worldwide',
+    'European Union',
+    'United Kingdom',
+    'Germany',
+    'Netherlands',
+    'Poland',
+    'Spain',
+    'Ireland',
+    'Switzerland',
+    'United Arab Emirates',
+    'United States',
+  ],
+  hirify: ['Worldwide', 'Georgia', 'Europe', 'United Kingdom', 'Germany', 'Poland'],
+  upwork: ['Worldwide', 'EMEA', 'Europe', 'United States', 'United Kingdom'],
+  freehire: ['Worldwide'],
+}
+
+const DEFAULT_LOCATION_BY_PROVIDER: Record<string, string> = {
+  linkedin: 'EMEA',
+  hirify: 'Worldwide',
+  upwork: 'Worldwide',
+  freehire: 'Worldwide',
+}
+
+const FREEHIRE_FACET_OPTIONS: Record<
+  'ai_archetype' | 'category' | 'seniority' | 'work_mode' | 'work_mode_remote_regions',
+  readonly { value: string; label: string }[]
+> = {
+  ai_archetype: [
+    { value: 'agent_builder', label: 'Agent Builder' },
+    { value: 'rag_app_builder', label: 'RAG App' },
+    { value: 'fullstack_ai_engineer', label: 'Fullstack AI' },
+    { value: 'cloud_ml_platform_engineer', label: 'Cloud ML Platform' },
+    { value: 'ml_trainer_researcher', label: 'ML Researcher' },
+    { value: 'devops_infra_engineer', label: 'AI Infra/DevOps' },
+  ],
+  category: [
+    { value: 'ai_engineering', label: 'AI Engineering' },
+    { value: 'backend', label: 'Backend' },
+    { value: 'software_engineering', label: 'Software Eng' },
+    { value: 'ml_ai', label: 'ML / AI' },
+    { value: 'architecture', label: 'Architecture' },
+    { value: 'fullstack', label: 'Fullstack' },
+    { value: 'devops', label: 'DevOps' },
+    { value: 'data_engineering', label: 'Data Eng' },
+    { value: 'sre', label: 'SRE' },
+  ],
+  seniority: [
+    { value: 'senior', label: 'Senior' },
+    { value: 'lead', label: 'Lead' },
+    { value: 'staff', label: 'Staff' },
+    { value: 'principal', label: 'Principal' },
+    { value: 'middle', label: 'Middle' },
+  ],
+  work_mode: [
+    { value: 'remote', label: 'Remote' },
+    { value: 'hybrid', label: 'Hybrid' },
+  ],
+  work_mode_remote_regions: [
+    { value: 'eu', label: 'EU' },
+    { value: 'global', label: 'Global' },
+    { value: 'uk', label: 'UK' },
+    { value: 'cis', label: 'CIS' },
+    { value: 'north_america', label: 'NA' },
+    { value: 'apac', label: 'APAC' },
+    { value: 'latam', label: 'LATAM' },
+    { value: 'mena', label: 'MENA' },
+  ],
+}
 
 const EMPTY_FREEHIRE: FreeHireFacetsConfig = {
   ai_archetype: [],
-  category: [],
-  seniority: [],
+  category: ['ai_engineering', 'backend', 'software_engineering', 'ml_ai'],
+  seniority: ['senior', 'lead', 'staff', 'principal'],
+  seniority_exclude: ['intern', 'junior'],
   work_mode: ['remote'],
-  regions: [],
-  remote_anywhere: false,
+  work_mode_remote_anywhere: false,
+  work_mode_remote_regions: [],
   skills: [],
   skills_mode: 'or',
   reality: ['fresh'],
   posting_language: ['en'],
-  exclude_recruiters: true,
-  exclude_clearance: true,
+  is_tech: ['tech'],
+  equity_exclude: ['equity_only'],
+  via_recruiter: false,
+  requires_clearance: false,
   exclude_blacklisted_ats: true,
   q: '',
+}
+
+function normalizeFreeHireFacets(raw?: FreeHireFacetsConfig | null): FreeHireFacetsConfig {
+  if (!raw) return { ...EMPTY_FREEHIRE }
+  const merged: FreeHireFacetsConfig = { ...EMPTY_FREEHIRE, ...raw }
+  if (raw.work_mode_remote_anywhere === undefined && typeof raw.remote_anywhere === 'boolean') {
+    merged.work_mode_remote_anywhere = raw.remote_anywhere
+  }
+  if (
+    (!raw.work_mode_remote_regions || raw.work_mode_remote_regions.length === 0) &&
+    Array.isArray(raw.regions) &&
+    raw.regions.length > 0
+  ) {
+    merged.work_mode_remote_regions = raw.regions
+  }
+  if (raw.via_recruiter === undefined && typeof raw.exclude_recruiters === 'boolean') {
+    merged.via_recruiter = raw.exclude_recruiters ? false : null
+  }
+  if (raw.requires_clearance === undefined && typeof raw.exclude_clearance === 'boolean') {
+    merged.requires_clearance = raw.exclude_clearance ? false : null
+  }
+  return merged
 }
 
 export function SearchPipelineView({
@@ -82,7 +169,12 @@ export function SearchPipelineView({
   // Manual search state
   const [provider, setProvider] = useState<string>('linkedin')
   const [searchTerms, setSearchTerms] = useState('')
-  const [location, setLocation] = useState('EMEA')
+  const [locationsByProvider, setLocationsByProvider] = useState<Record<string, string>>({
+    ...DEFAULT_LOCATION_BY_PROVIDER,
+  })
+  const location = locationsByProvider[provider] || DEFAULT_LOCATION_BY_PROVIDER[provider] || 'Worldwide'
+  const setLocation = (val: string) =>
+    setLocationsByProvider((prev) => ({ ...prev, [provider]: val }))
   const [hoursOld, setHoursOld] = useState(4)
   const [llmLimit, setLlmLimit] = useState(50)
   const [easyApply, setEasyApply] = useState(false)
@@ -120,12 +212,11 @@ export function SearchPipelineView({
         if (!search_settings) return
         if (search_settings.provider) setProvider(search_settings.provider)
         if (search_settings.search_terms) setSearchTerms(search_settings.search_terms)
-        if (
-          search_settings.locations_by_provider &&
-          search_settings.provider &&
-          search_settings.locations_by_provider[search_settings.provider]
-        ) {
-          setLocation(search_settings.locations_by_provider[search_settings.provider])
+        if (search_settings.locations_by_provider) {
+          setLocationsByProvider((prev) => ({
+            ...prev,
+            ...search_settings.locations_by_provider,
+          }))
         }
         if (typeof search_settings.llm_limit === 'number') {
           setLlmLimit(search_settings.llm_limit)
@@ -138,8 +229,10 @@ export function SearchPipelineView({
           setHirifyFeedId(String(search_settings.hirify_feed_id))
         }
         if (search_settings.freehire_facets) {
-          const saved = search_settings.freehire_facets as FreeHireFacetsConfig
-          setFhFacets({ ...EMPTY_FREEHIRE, ...saved })
+          const saved = normalizeFreeHireFacets(
+            search_settings.freehire_facets as FreeHireFacetsConfig
+          )
+          setFhFacets(saved)
           if (Array.isArray(saved.skills)) {
             setFhSkillsText(saved.skills.join(', '))
           }
@@ -182,7 +275,7 @@ export function SearchPipelineView({
   }, [provider, modeTab, fhFacets, hoursOld])
 
   const toggleFacetValue = (
-    key: 'ai_archetype' | 'category' | 'seniority' | 'work_mode' | 'regions',
+    key: 'ai_archetype' | 'category' | 'seniority' | 'work_mode' | 'work_mode_remote_regions',
     val: string
   ) => {
     setFhFacets((prev) => {
@@ -192,13 +285,26 @@ export function SearchPipelineView({
     })
   }
 
+  const toggleSuggestedSkill = (slug: string) => {
+    setFhFacets((prev) => {
+      const cur = prev.skills || []
+      const next = cur.includes(slug) ? cur.filter((x) => x !== slug) : [...cur, slug]
+      setFhSkillsText(next.join(', '))
+      return { ...prev, skills: next }
+    })
+  }
+
   const fillProfileSkills = async () => {
     try {
       const res = await api.getFreeHireProfileSkills()
-      if (res.ok && res.skills.length > 0) {
-        setFhSkillsText(res.skills.join(', '))
-        setFhFacets((prev) => ({ ...prev, skills: res.skills }))
-        onToast(t('search.toast.profileSkillsPicked', { count: res.skills.length }))
+      const slugs = (res.skills || [])
+        .map((item) => (typeof item === 'string' ? item : item?.slug || ''))
+        .map((s) => s.trim())
+        .filter(Boolean)
+      if (res.ok && slugs.length > 0) {
+        setFhSkillsText(slugs.join(', '))
+        setFhFacets((prev) => ({ ...prev, skills: slugs }))
+        onToast(t('search.toast.profileSkillsPicked', { count: slugs.length }))
       }
     } catch {
       onToast(t('search.toast.profileSkillsError'))
@@ -208,10 +314,11 @@ export function SearchPipelineView({
   const resetFreeHire = async () => {
     try {
       const { defaults } = await api.getFreeHireDefaults()
-      setFhFacets({ ...EMPTY_FREEHIRE, ...defaults })
-      setFhSkillsText((defaults.skills || []).join(', '))
+      const norm = normalizeFreeHireFacets(defaults)
+      setFhFacets(norm)
+      setFhSkillsText((norm.skills || []).join(', '))
     } catch {
-      setFhFacets(EMPTY_FREEHIRE)
+      setFhFacets({ ...EMPTY_FREEHIRE })
       setFhSkillsText('')
     }
   }
@@ -276,7 +383,14 @@ export function SearchPipelineView({
     if (!macro) return
     setSavingMacro(true)
     try {
-      const res = await api.saveMacroSettings(macro)
+      const syncedMacro: MacroSettings = {
+        ...macro,
+        steps: macro.steps.map((s) =>
+          s.site === 'freehire' ? { ...s, freehire_facets: fhFacets } : s
+        ),
+      }
+      const res = await api.saveMacroSettings(syncedMacro)
+      api.saveSearchSettings({ freehire_facets: fhFacets }).catch(() => {})
       setMacro(res.macro_settings)
       onToast(t('search.toast.macroSaved'))
       setModeTab('manual')
@@ -325,24 +439,33 @@ export function SearchPipelineView({
   const enabledMacroCount = macro?.steps.filter((s) => s.enabled).length ?? 0
 
   const renderFacetChips = (
-    key: 'ai_archetype' | 'category' | 'seniority' | 'work_mode' | 'regions',
+    key: 'ai_archetype' | 'category' | 'seniority' | 'work_mode' | 'work_mode_remote_regions',
     label: string
   ) => {
-    const counts = fhAvailable[key] || {}
+    const liveKey = key === 'work_mode_remote_regions' ? 'regions' : key
+    const counts = fhAvailable[liveKey] || {}
     const selected = fhFacets[key] || []
-    const entries = Object.entries(counts).slice(0, 14)
-    if (entries.length === 0 && selected.length === 0) return null
+    const presets = FREEHIRE_FACET_OPTIONS[key] || []
+    const presetValues = new Set(presets.map((p) => p.value))
+
+    const extraEntries = Object.entries(counts)
+      .filter(([val]) => !presetValues.has(val))
+      .slice(0, Math.max(0, 14 - presets.length))
+      .map(([val]) => ({ value: val, label: val }))
+
+    const allOptions = [...presets, ...extraEntries]
     return (
       <div className="space-y-1.5">
         <div className="text-[11px] font-medium text-zinc-400">{label}</div>
         <div className="flex flex-wrap gap-1.5">
-          {entries.map(([val, cnt]) => {
-            const active = selected.includes(val)
+          {allOptions.map((opt) => {
+            const active = selected.includes(opt.value)
+            const cnt = counts[opt.value]
             return (
               <button
-                key={val}
+                key={opt.value}
                 type="button"
-                onClick={() => toggleFacetValue(key, val)}
+                onClick={() => toggleFacetValue(key, opt.value)}
                 className={cn(
                   'px-2.5 py-1 rounded-lg text-[11px] border transition cursor-pointer',
                   active
@@ -350,7 +473,10 @@ export function SearchPipelineView({
                     : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
                 )}
               >
-                {val} <span className="font-mono text-[10px] opacity-65">{cnt}</span>
+                {opt.label}{' '}
+                {cnt !== undefined && (
+                  <span className="font-mono text-[10px] opacity-65">{cnt}</span>
+                )}
               </button>
             )
           })}
@@ -481,17 +607,47 @@ export function SearchPipelineView({
                 <div className="p-4 rounded-xl bg-zinc-900/40 border border-zinc-800/80 grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
                   <div className="sm:col-span-2 space-y-1">
                     <label className="text-xs text-zinc-400">{t('search.locationLabel')}</label>
-                    <input
-                      list="locations-list"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
-                    />
-                    <datalist id="locations-list">
-                      {DEFAULT_LOCATIONS.map((loc) => (
-                        <option key={loc} value={loc} />
-                      ))}
-                    </datalist>
+                    {provider === 'freehire' || (provider === 'hirify' && hirifyMode === 'feeds') ? (
+                      <div className="px-3 py-2 rounded-lg bg-zinc-950/70 border border-zinc-800/80 text-xs text-zinc-400">
+                        {provider === 'freehire'
+                          ? 'Worldwide (управляется фасетами FreeHire ниже)'
+                          : 'Worldwide (управляется фильтрами Hirify Feeds)'}
+                      </div>
+                    ) : (
+                      <>
+                        <input
+                          list="locations-list"
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-indigo-500"
+                        />
+                        <datalist id="locations-list">
+                          {(PROVIDER_LOCATIONS[provider] || PROVIDER_LOCATIONS.linkedin).map((loc) => (
+                            <option key={loc} value={loc} />
+                          ))}
+                        </datalist>
+                        <div className="flex flex-wrap gap-1 pt-1">
+                          {(PROVIDER_LOCATIONS[provider] || PROVIDER_LOCATIONS.linkedin).map((loc) => {
+                            const active = location.trim().toLowerCase() === loc.toLowerCase()
+                            return (
+                              <button
+                                key={loc}
+                                type="button"
+                                onClick={() => setLocation(loc)}
+                                className={cn(
+                                  'px-2 py-0.5 rounded-md text-[10px] border transition cursor-pointer',
+                                  active
+                                    ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/60'
+                                    : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                                )}
+                              >
+                                {loc}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
                   </div>
                   <div className="space-y-1">
                     <label className="text-xs text-zinc-400">{t('search.hoursOldLabel')}</label>
@@ -610,9 +766,29 @@ export function SearchPipelineView({
                       {renderFacetChips('ai_archetype', 'AI Archetype')}
                       {renderFacetChips('category', 'Category')}
                       {renderFacetChips('seniority', 'Seniority')}
-                      {renderFacetChips('work_mode', 'Work Mode')}
+                      <div className="space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-[11px] font-medium text-zinc-400">
+                            Work Mode & Remote Geo
+                          </span>
+                          <label className="inline-flex items-center gap-1.5 text-[11px] text-emerald-300 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(fhFacets.work_mode_remote_anywhere)}
+                              onChange={(e) =>
+                                setFhFacets((prev) => ({
+                                  ...prev,
+                                  work_mode_remote_anywhere: e.target.checked,
+                                }))
+                              }
+                            />
+                            <span>Remote Anywhere (Worldwide)</span>
+                          </label>
+                        </div>
+                        {renderFacetChips('work_mode', 'Work Mode')}
+                      </div>
                       <div className="md:col-span-2">
-                        {renderFacetChips('regions', 'Remote Regions')}
+                        {renderFacetChips('work_mode_remote_regions', 'Remote Regions')}
                       </div>
                     </div>
 
@@ -647,6 +823,30 @@ export function SearchPipelineView({
                           placeholder="python, llm, rag, agentic-ai, kotlin..."
                           className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs font-mono text-zinc-100 focus:outline-none focus:border-cyan-500"
                         />
+                        {Object.keys(fhAvailable.skills || {}).length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1 max-h-16 overflow-y-auto">
+                            {Object.entries(fhAvailable.skills || {})
+                              .slice(0, 18)
+                              .map(([slug, cnt]) => {
+                                const active = (fhFacets.skills || []).includes(slug)
+                                return (
+                                  <button
+                                    key={slug}
+                                    type="button"
+                                    onClick={() => toggleSuggestedSkill(slug)}
+                                    className={cn(
+                                      'px-2 py-0.5 rounded-md text-[10px] font-mono border transition cursor-pointer',
+                                      active
+                                        ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/60'
+                                        : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'
+                                    )}
+                                  >
+                                    {slug} <span className="opacity-60">{cnt}</span>
+                                  </button>
+                                )
+                              })}
+                          </div>
+                        )}
                       </div>
                       <div className="md:col-span-4 space-y-1">
                         <label className="text-xs text-zinc-400">{t('search.freehire.queryLabel')}</label>
@@ -691,11 +891,11 @@ export function SearchPipelineView({
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={Boolean(fhFacets.exclude_recruiters)}
+                          checked={fhFacets.via_recruiter === false}
                           onChange={(e) =>
                             setFhFacets((prev) => ({
                               ...prev,
-                              exclude_recruiters: e.target.checked,
+                              via_recruiter: e.target.checked ? false : null,
                             }))
                           }
                         />
@@ -704,11 +904,11 @@ export function SearchPipelineView({
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
-                          checked={Boolean(fhFacets.exclude_clearance)}
+                          checked={fhFacets.requires_clearance === false}
                           onChange={(e) =>
                             setFhFacets((prev) => ({
                               ...prev,
-                              exclude_clearance: e.target.checked,
+                              requires_clearance: e.target.checked ? false : null,
                             }))
                           }
                         />
@@ -1017,7 +1217,7 @@ export function SearchPipelineView({
                                 </label>
                               </div>
                               <div className="flex flex-wrap gap-1.5">
-                                {DEFAULT_LOCATIONS.map((loc) => {
+                                {PROVIDER_LOCATIONS.linkedin.map((loc) => {
                                   const active = (step.locations || []).includes(loc)
                                   return (
                                     <button
@@ -1077,6 +1277,68 @@ export function SearchPipelineView({
                               )}
                             </div>
                           )}
+
+                          {/* FreeHire facets summary + shortcut */}
+                          {step.enabled && step.site === 'freehire' && (
+                            <div className="pt-2 border-t border-zinc-800/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              <div className="text-cyan-300/90 space-x-2">
+                                <span>
+                                  {fhFacets.work_mode_remote_anywhere
+                                    ? 'Worldwide (Remote Anywhere)'
+                                    : (fhFacets.work_mode_remote_regions || []).length > 0
+                                      ? `Regions: ${(fhFacets.work_mode_remote_regions || []).join(', ')}`
+                                      : 'Remote (all regions)'}
+                                </span>
+                                {(fhFacets.skills || []).length > 0 && (
+                                  <span className="text-zinc-400">
+                                    • Skills: {(fhFacets.skills || []).slice(0, 5).join(', ')}
+                                    {(fhFacets.skills || []).length > 5 ? '…' : ''}
+                                  </span>
+                                )}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setProvider('freehire')
+                                  setModeTab('manual')
+                                }}
+                                className="px-2.5 py-1 rounded-md bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200 border border-cyan-500/40 cursor-pointer transition"
+                              >
+                                FreeHire Facets →
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Upwork / Hirify custom locations */}
+                          {step.enabled &&
+                            (step.site === 'upwork' ||
+                              (step.site === 'hirify' && step.hirify_mode === 'custom')) && (
+                              <div className="pt-2 border-t border-zinc-800/70 space-y-2">
+                                <span className="text-[11px] text-zinc-400">
+                                  {t('search.macro.locationsLabel')}
+                                </span>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {(PROVIDER_LOCATIONS[step.site] || PROVIDER_LOCATIONS.linkedin).map((loc) => {
+                                    const active = (step.locations || []).includes(loc)
+                                    return (
+                                      <button
+                                        key={loc}
+                                        type="button"
+                                        onClick={() => toggleMacroStepLocation(idx, loc)}
+                                        className={cn(
+                                          'px-2 py-0.5 rounded-md text-[11px] border cursor-pointer transition',
+                                          active
+                                            ? 'bg-indigo-500/20 text-indigo-200 border-indigo-500/50'
+                                            : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-zinc-200'
+                                        )}
+                                      >
+                                        {loc}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
+                            )}
                         </div>
                       )
                     })}

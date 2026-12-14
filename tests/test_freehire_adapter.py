@@ -181,3 +181,59 @@ def test_freehire_router_endpoints(tmp_path, monkeypatch):
         r_prof = client.get("/api/freehire/profile-skills")
         assert r_prof.status_code == 200
         assert r_prof.json()["ok"] is True
+
+
+def test_scrape_freehire_enriches_dice_location_and_rejects_us_only():
+    from datetime import datetime, timezone
+    from unittest.mock import MagicMock
+    from job_filter.scraping.freehire_adapter import scrape_freehire
+    from job_filter.scoring.geo import detect_non_target_card_location
+
+    dice_html = '''
+    <html><head>
+      <script type="application/ld+json">
+      {
+        "@type": "JobPosting",
+        "title": "Sr Software Developer/ Technical Lead- Python",
+        "employmentType": "CONTRACTOR",
+        "jobLocationType": "TELECOMMUTE",
+        "applicantLocationRequirements": {"@type": "Country", "name": "USA"}
+      }
+      </script>
+    </head></html>
+    '''
+
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.text = dice_html
+
+    fake_client = MagicMock()
+    fake_client.session.get.return_value = fake_resp
+    fake_client.search_jobs.return_value = {
+        "meta": {"total": 1},
+        "data": [
+            {
+                "public_slug": "sr-software-developer-techridge-ztfb5w3n",
+                "source": "dice",
+                "external_id": ":b84678a2-54ae-4a64-a438-d350b324c336",
+                "url": "",
+                "title": "Sr Software Developer/ Technical Lead- Python",
+                "company": "Techridge, Inc.",
+                "location": "",
+                "countries": [],
+                "regions": [],
+                "work_mode": "remote",
+                "posted_at": datetime.now(timezone.utc).isoformat(),
+                "description": "Python AWS GCP",
+                "enrichment": {"seniority": "lead"},
+            }
+        ],
+    }
+
+    df = scrape_freehire(results_wanted=10, hours_old=24, client=fake_client)
+    assert len(df) == 1
+    row = df.iloc[0]
+    assert row["location"] == "Remote (USA)"
+    assert row["job_url_direct"] == "https://www.dice.com/job-detail/b84678a2-54ae-4a64-a438-d350b324c336"
+    assert row["job_type"] == "CONTRACTOR"
+    assert detect_non_target_card_location(row["location"], row["title"]) == "us_only_lock"
