@@ -48,6 +48,7 @@ export const ru = {
   'sidebar.rescoreTitle': 'Пересчитать скоры всех вакансий',
   'sidebar.totalInDb': 'Всего в БД',
   'sidebar.language': 'Язык',
+  'sidebar.supportProject': 'Поддержать проект',
 
   // LogConsole
   'logConsole.title': 'Консоль пайплайна',

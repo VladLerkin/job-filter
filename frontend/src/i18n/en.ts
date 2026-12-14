@@ -50,6 +50,7 @@ export const en: Record<TranslationKey, string> = {
   'sidebar.rescoreTitle': 'Rescore all jobs',
   'sidebar.totalInDb': 'Total in DB',
   'sidebar.language': 'Language',
+  'sidebar.supportProject': 'Support the Project',
 
   // LogConsole
   'logConsole.title': 'Pipeline Console',

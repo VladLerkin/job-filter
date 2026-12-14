@@ -4,6 +4,7 @@ import {
   CalendarClock,
   CheckCircle2,
   Globe,
+  Heart,
   RefreshCw,
   ShieldBan,
   Sliders,
@@ -298,6 +299,15 @@ export function Sidebar({
           <span>{t('sidebar.totalInDb')}</span>
           <span className="font-mono text-zinc-300">{stats?.total_in_db ?? '—'}</span>
         </div>
+        <a
+          href="https://www.donationalerts.com/r/vladlerkin"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25 hover:bg-amber-500/20 hover:border-amber-400/40 transition"
+        >
+          <Heart className="w-3.5 h-3.5 text-amber-400" />
+          {t('sidebar.supportProject')}
+        </a>
       </div>
     </aside>
   )

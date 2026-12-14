@@ -1,5 +1,15 @@
 # Release Notes
 
+## v2.5.2
+**Release Date:** December 14, 2026
+
+### UI & Usability
+- **Support the Project:** Added a localized (EN/RU) "Support the Project" button linking to DonationAlerts in the sidebar footer (`frontend/src/components/Sidebar.tsx`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/ru.ts`).
+
+### Documentation & Maintenance
+- **README:** Added DonationAlerts badge and dedicated "Support the Project" section to `README.md`.
+- **Developer Tooling:** Added `README.md` review step to the `check-updates` skill.
+
 ## v2.5.1
 **Release Date:** December 13, 2026
 
