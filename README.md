@@ -2,6 +2,8 @@
 
 > **Personal AI-powered job search workspace and application CRM.**
 
+[![Support the Project](https://img.shields.io/badge/Support%20the%20Project-DonationAlerts-F57507.svg)](https://www.donationalerts.com/r/vladlerkin)
+
 **Job Filter** collects vacancies from multiple job boards, cuts through noise and location restrictions, scores each role against your resume, and helps you manage every application and interview stage in one place.
 
 ### What It Does
@@ -206,3 +208,17 @@ pytest tests/test_skills_diff.py -v
 
 - 📘 [System Design & Architecture Document](docs/design.md) — detailed system architecture, database schemas, scoring formulas, and pipeline sequence diagrams.
 - 📜 [Release Notes & Version History](RELEASE_NOTES.md) — full changelog, version history, new features, and bug fixes for all releases.
+
+---
+
+## ❤️ Support the Project
+
+**Job Filter** is a free, open-source project built and maintained to help developers and job seekers streamline their job search.
+
+If you find this project useful and would like to support its ongoing development, you can make a donation via DonationAlerts:
+
+[![Support via DonationAlerts](https://img.shields.io/badge/Support%20via%20DonationAlerts-F57507?style=for-the-badge)](https://www.donationalerts.com/r/vladlerkin)
+
+👉 [https://www.donationalerts.com/r/vladlerkin](https://www.donationalerts.com/r/vladlerkin)
+
+Thank you for supporting open-source! 🙏
