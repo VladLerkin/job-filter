@@ -50,7 +50,7 @@ STAGE_PRIORITY = {
 }
 
 TRACKER_OUTPUT_EXAMPLE = """{
-  "summary": "Краткая сводка на русском: сколько компаний прислали подтверждение, позвали на AI/HR/тех-интервью, тестовое, оффер или отказали",
+  "summary": "Краткая сводка на русском: сколько компаний прислали подтверждение, позвали на AI/HR/тех-интервью, тестовое, оффер или отказали, и сколько найдено новых откликов вне базы",
   "updates": [
     {
       "job_id": "li-4484586474",
@@ -75,6 +75,18 @@ TRACKER_OUTPUT_EXAMPLE = """{
       "email_url": "https://mail.google.com/mail/u/0/#all/195a3b2c1d4e5f6a",
       "thread_id": "195a3b2c1d4e5f6a",
       "email_subject": "Next step: AI Interview at Glia"
+    }
+  ],
+  "new_applications": [
+    {
+      "company": "Stripe",
+      "title": "Staff Backend Engineer",
+      "stage": "hr_interview",
+      "reason": "Приглашение на HR-скрининг по отклику вне базы Job Filter",
+      "email_url": "https://mail.google.com/mail/u/0/#all/195a3b2c1d4e5f6b",
+      "thread_id": "195a3b2c1d4e5f6b",
+      "email_subject": "Interview invitation - Staff Backend Engineer at Stripe",
+      "date": "2026-12-10"
     }
   ]
 }"""
@@ -341,7 +353,10 @@ def build_llm_sync_prompt(
             "   - `rejected_by_company`: компания прислала отказ. Обязательно укажи причину отказа на русском языке в поле `reason`.\n"
             "   Для этапов интервью/тестового/оффера в `reason` укажи детали на русском языке, а в `email_url` / `thread_id` / `email_subject` — точную прямую ссылку на письмо (`https://mail.google.com/mail/u/0/#all/<thread_id>`) или Calendly/портал, `thread_id` письма и его тему.\n"
             "3. Если для компании было несколько писем — выбирай наиболее продвинутый актуальный статус (`offer` > `final_interview` > `tech_interview` > `test_task` > `hr_interview` > `ai_interview` > `rejected_by_company` > `confirmed`).\n"
-            "4. Сформировать общую краткую сводку на русском языке в поле `summary`.\n\n"
+            "4. НОВЫЕ ОТКЛИКИ ВНЕ БАЗЫ (`new_applications`): если среди писем есть реальные ответы по откликам на вакансии в ДРУГИХ компаниях (которых НЕТ в списке Applied-вакансий ниже) — подтверждение отклика (`confirmed`), отказ (`rejected_by_company`), приглашение на интервью/тестовое (`ai_interview`, `hr_interview`, `test_task`, `tech_interview`, `final_interview`) или оффер (`offer`) — добавь их в массив `new_applications` с полями `company`, `title`, `stage`, `reason`, `email_url`, `thread_id`, `email_subject`, `date` (YYYY-MM-DD из даты письма).\n"
+            "   СТРОГО НЕ включай в `new_applications`: дайджесты и подборки вакансий (LinkedIn/Indeed/Glassdoor/Hirify job alerts), рекламные рассылки («special offer», скидки), уведомления сервисов и холодные письма без факта отклика.\n"
+            "   Если по одной и той же новой компании и должности было несколько писем — объедини их в одну запись с наиболее продвинутой актуальной стадией (а если позже пришёл отказ — `rejected_by_company`).\n"
+            "5. Сформировать общую краткую сводку на русском языке в поле `summary`.\n\n"
             f"Формат ответа — СТРОГО валидный JSON по образцу:\n{TRACKER_OUTPUT_EXAMPLE}\n\n"
             f"--- СПИСОК APPLIED ВАКАНСИЙ В БАЗЕ ---\n{jobs_json}\n--- КОНЕЦ СПИСКА ВАКАНСИЙ ---\n\n"
             f"--- ОТЧЁТ @job-application-tracker / ПИСЬМА ---\n{report_text.strip()}\n--- КОНЕЦ ОТЧЁТА ---"
@@ -357,7 +372,8 @@ def build_llm_sync_prompt(
         "чтобы проверить статус моих откликов по списку компаний ниже:\n"
         "- какие компании прислали подтверждение (`confirmed`),\n"
         "- какие отклонили вакансию (`rejected_by_company`) и по какой причине (`reason`),\n"
-        "- какие пригласили на HR-скрининг или интервью (`interview`).\n\n"
+        "- какие пригласили на HR-скрининг или интервью (`interview`),\n"
+        "- а также выдели в `new_applications` реальные ответы по откликам в других компаниях, которых нет в списке ниже (без рассылок и job alerts).\n\n"
         f"Верни ответ СТРОГО в формате JSON по образцу:\n{TRACKER_OUTPUT_EXAMPLE}\n\n"
         f"--- СПИСОК APPLIED ВАКАНСИЙ В БАЗЕ ---\n{jobs_json}\n--- КОНЕЦ СПИСКА ВАКАНСИЙ ---"
     )
@@ -592,6 +608,232 @@ def match_updates_to_applied_jobs(
     return filtered_updates
 
 
+_DISCOVERABLE_STAGES = frozenset({
+    "confirmed",
+    "ai_interview",
+    "hr_interview",
+    "interview",
+    "test_task",
+    "tech_interview",
+    "final_interview",
+    "offer",
+    "rejected_by_company",
+})
+
+
+def _find_matching_jobs_by_company_and_role(
+    company_raw: str,
+    title_raw: str | None,
+    email_subject: str | None,
+    jobs: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Ищет вакансии в списке по совпадению компании и (при наличии нескольких) должности/темы письма."""
+    if not company_raw or _is_placeholder_company(company_raw):
+        return []
+    upd_key = normalize_company_key(company_raw)
+    upd_tok = _company_tokens(company_raw)
+    if not upd_key:
+        return []
+
+    candidates: list[dict[str, Any]] = []
+    for job in jobs:
+        j_comp = job.get("company") or ""
+        if _is_placeholder_company(j_comp):
+            continue
+        j_key = normalize_company_key(j_comp)
+        j_tok = _company_tokens(j_comp)
+        if not j_key:
+            continue
+        if j_key == upd_key or (j_tok and upd_tok and j_tok == upd_tok):
+            candidates.append(job)
+        elif len(upd_tok) >= 4 and len(j_tok) >= 4 and (upd_tok in j_tok or j_tok in upd_tok):
+            candidates.append(job)
+
+    if len(candidates) > 1:
+        return _narrow_candidates_by_role(candidates, title_raw, email_subject)
+    return candidates
+
+
+def normalize_discovered_applications(
+    raw_new_apps: list[dict[str, Any]],
+    applied_jobs: list[dict[str, Any]],
+    all_jobs: list[dict[str, Any]] | None = None,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Нормализует найденные вне базы отклики (`new_applications`).
+
+    Возвращает кортеж `(discovered, reclassified_updates)`:
+    - `discovered`: новые отклики, которых нет среди `applied_jobs` (готовы к апруву пользователем);
+    - `reclassified_updates`: элементы, которые на самом деле совпали с существующими `applied_jobs`
+      (перенаправляются в `match_updates_to_applied_jobs`, чтобы отработала защита приоритетов стадий).
+    """
+    if not raw_new_apps:
+        return [], []
+
+    applied_email_keys: set[str] = set()
+    for j in applied_jobs:
+        ekey = _extract_canonical_email_key(j.get("application_email_url"))
+        if ekey:
+            applied_email_keys.add(ekey)
+
+    non_applied_jobs = [
+        j for j in (all_jobs or [])
+        if (j.get("user_status") or "new") != "applied"
+    ]
+
+    discovered_by_key: dict[str, dict[str, Any]] = {}
+    reclassified_updates: list[dict[str, Any]] = []
+
+    for item in raw_new_apps:
+        if not isinstance(item, dict):
+            continue
+        company = (item.get("company") or "").strip()
+        if not company or _is_placeholder_company(company):
+            continue
+
+        stage = normalize_stage(item.get("stage") or item.get("status"))
+        if stage not in _DISCOVERABLE_STAGES:
+            continue
+
+        email_subject = (item.get("email_subject") or item.get("subject") or "").strip() or None
+        title = (item.get("title") or "").strip() or (email_subject or "Role from email")
+        reason = (item.get("reason") or item.get("details") or item.get("note") or "").strip() or None
+        raw_email_url = (item.get("email_url") or item.get("link") or item.get("url") or "").strip() or None
+        thread_id = (
+            item.get("thread_id")
+            or item.get("gmail_thread_id")
+            or item.get("message_id")
+            or item.get("gmail_message_id")
+            or ""
+        )
+        thread_id = str(thread_id).strip() or None
+        raw_date = (item.get("date") or item.get("applied_at") or "").strip() or None
+        applied_at = raw_date[:10] if raw_date and re.match(r"^\d{4}-\d{2}-\d{2}", raw_date) else None
+
+        normalized_raw_url = normalize_gmail_email_url(
+            raw_email_url,
+            company=company,
+            email_subject=email_subject,
+            title=title,
+        )
+        authuser = _extract_gmail_authuser(raw_email_url)
+        direct_gmail_url = build_gmail_direct_url(thread_id, authuser=authuser)
+        if normalized_raw_url and not is_generic_gmail_search_url(normalized_raw_url):
+            resolved_url = normalized_raw_url
+        elif direct_gmail_url:
+            resolved_url = direct_gmail_url
+        else:
+            resolved_url = normalized_raw_url
+        if not resolved_url:
+            resolved_url = build_gmail_search_url(
+                company,
+                email_subject,
+                title=title,
+                authuser=authuser,
+            )
+
+        # 1. Если письмо уже привязано к существующему Applied-отклику — перенаправляем в updates
+        ekey = _extract_canonical_email_key(resolved_url)
+        if ekey and ekey in applied_email_keys:
+            reclassified_updates.append({
+                "company": company,
+                "title": title,
+                "stage": stage,
+                "reason": reason,
+                "email_url": resolved_url,
+                "thread_id": thread_id,
+                "email_subject": email_subject,
+            })
+            continue
+
+        # 2. Если компания (+ роль, если их несколько) уже есть в Applied — перенаправляем в updates
+        applied_matches = _find_matching_jobs_by_company_and_role(
+            company, title, email_subject, applied_jobs
+        )
+        if applied_matches:
+            # Проверяем: если в Applied та же компания и нет явного конфликта ролей,
+            # либо совпали токены роли — считаем это обновлением существующего Applied-отклика
+            title_tokens = _role_tokens(title)
+            matched_existing = None
+            for am in applied_matches:
+                am_tokens = _role_tokens(am.get("title"))
+                if not title_tokens or not am_tokens or (title_tokens & am_tokens):
+                    matched_existing = am
+                    break
+            if matched_existing:
+                reclassified_updates.append({
+                    "job_id": matched_existing.get("job_id"),
+                    "company": matched_existing.get("company") or company,
+                    "title": matched_existing.get("title") or title,
+                    "stage": stage,
+                    "reason": reason,
+                    "email_url": resolved_url,
+                    "thread_id": thread_id,
+                    "email_subject": email_subject,
+                })
+                continue
+
+        # 3. Проверяем, есть ли эта вакансия в базе среди не-Applied (new / saved / hidden / rejected)
+        existing_job_id: str | None = None
+        existing_user_status: str | None = None
+        if non_applied_jobs:
+            db_matches = _find_matching_jobs_by_company_and_role(
+                company, title, email_subject, non_applied_jobs
+            )
+            if db_matches:
+                title_tokens = _role_tokens(title)
+                for dm in db_matches:
+                    dm_tokens = _role_tokens(dm.get("title"))
+                    if not title_tokens or not dm_tokens or (title_tokens & dm_tokens):
+                        existing_job_id = str(dm.get("job_id"))
+                        existing_user_status = dm.get("user_status") or "new"
+                        break
+
+        # 4. Дедуплицируем внутри discovered_applications по (company_key, role_key) или existing_job_id
+        comp_key = normalize_company_key(company) or company.lower()
+        role_key = " ".join(sorted(_role_tokens(title))) or title.lower()
+        dedup_key = f"job:{existing_job_id}" if existing_job_id else f"{comp_key}::{role_key}"
+
+        candidate = {
+            "company": company,
+            "title": title,
+            "stage": stage,
+            "reason": reason,
+            "email_url": resolved_url,
+            "thread_id": thread_id,
+            "email_subject": email_subject,
+            "applied_at": applied_at,
+            "existing_job_id": existing_job_id,
+            "existing_user_status": existing_user_status,
+        }
+
+        prev = discovered_by_key.get(dedup_key)
+        if not prev:
+            discovered_by_key[dedup_key] = candidate
+        else:
+            old_prio = STAGE_PRIORITY.get(prev["stage"], 0)
+            new_prio = STAGE_PRIORITY.get(stage, 0)
+            # Отказ компании перебивает активные стадии (кроме оффера), иначе берём более высокую стадию
+            replace_stage = (
+                (stage == "rejected_by_company" and prev["stage"] != "offer")
+                or (prev["stage"] != "rejected_by_company" and new_prio > old_prio)
+                or (prev["stage"] == "rejected_by_company" and stage == "offer")
+            )
+            if replace_stage:
+                discovered_by_key[dedup_key] = {
+                    **candidate,
+                    "reason": reason or prev.get("reason"),
+                    "email_url": resolved_url or prev.get("email_url"),
+                    "applied_at": prev.get("applied_at") or applied_at,
+                }
+            else:
+                if reason and not prev.get("reason"):
+                    prev["reason"] = reason
+                if resolved_url and (not prev.get("email_url") or is_generic_gmail_search_url(prev.get("email_url"))):
+                    prev["email_url"] = resolved_url
+
+    return list(discovered_by_key.values()), reclassified_updates
+
+
 def parse_tracker_report_heuristic(
     report_text: str,
     applied_jobs: list[dict[str, Any]],
@@ -724,12 +966,14 @@ def sync_tracker_with_llm(
     skill_name: str = "@job-application-tracker",
     model: str | None = None,
     timeout_sec: int = config.JOB_ENRICH_TIMEOUT_SEC,
+    all_jobs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Синхронизирует статусы Applied-вакансий через LLM (`agy` CLI) или разбор отчёта @job-application-tracker."""
-    if not applied_jobs:
+    if not applied_jobs and not (report_text and report_text.strip()):
         return {
             "summary": "В разделе Applied пока нет вакансий для сверки.",
             "updates": [],
+            "discovered_applications": [],
             "used_llm": False,
         }
 
@@ -749,14 +993,26 @@ def sync_tracker_with_llm(
         )
         data = extract_json_object(raw)
         raw_updates = data.get("updates") if isinstance(data.get("updates"), list) else []
-        matched = match_updates_to_applied_jobs(raw_updates, applied_jobs)
+        raw_new_apps = (
+            data.get("new_applications")
+            if isinstance(data.get("new_applications"), list)
+            else []
+        )
+        discovered, reclassified = normalize_discovered_applications(
+            raw_new_apps,
+            applied_jobs,
+            all_jobs=all_jobs,
+        )
+        combined_raw_updates = list(raw_updates) + reclassified
+        matched = match_updates_to_applied_jobs(combined_raw_updates, applied_jobs)
         # Если LLM вернула текст, но мало совпадений в JSON, а у нас есть report_text — дополним эвристикой
-        if report_text and not matched:
+        if report_text and not matched and applied_jobs:
             heur = parse_tracker_report_heuristic(report_text, applied_jobs)
             matched = heur["updates"]
         return {
             "summary": data.get("summary") or f"Обновлено статусов вакансий: {len(matched)}",
             "updates": matched,
+            "discovered_applications": discovered,
             "used_llm": True,
         }
     except Exception as e:
@@ -766,6 +1022,7 @@ def sync_tracker_with_llm(
             return {
                 "summary": heur["summary"],
                 "updates": heur["updates"],
+                "discovered_applications": [],
                 "used_llm": False,
                 "fallback_reason": str(e),
             }

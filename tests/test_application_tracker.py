@@ -198,3 +198,83 @@ def test_match_updates_disambiguates_same_company_vacancies_by_email_subject():
     assert set(by_id.keys()) == {"hf-1502213", "hf-1502233"}
     assert by_id["hf-1502213"]["email_url"] == "https://mail.google.com/mail/u/0/#all/1a226c2c22ccbd58"
     assert by_id["hf-1502233"]["email_url"] == "https://mail.google.com/mail/u/0/#all/1a226f6594cc7334"
+
+
+def test_normalize_discovered_applications_reclassifies_applied_and_links_db_jobs():
+    from job_filter.llm.application_tracker import normalize_discovered_applications
+
+    applied_jobs = [
+        {
+            "job_id": "li-1",
+            "company": "Teradata",
+            "title": "Staff AI Engineer",
+            "application_stage": "tech_interview",
+            "application_email_url": "https://mail.google.com/mail/u/0/#all/1111222233334444",
+        }
+    ]
+    non_applied_jobs = [
+        {
+            "job_id": "li-2",
+            "company": "Stripe",
+            "title": "Staff Backend Engineer",
+            "user_status": "saved",
+        }
+    ]
+    raw_new = [
+        # Already in Applied -> must be reclassified to updates (not duplicated)
+        {
+            "company": "Teradata",
+            "title": "Staff AI Engineer",
+            "stage": "confirmed",
+            "reason": "Auto-confirmation",
+            "thread_id": "1111222233334444",
+        },
+        # Exists in DB as 'saved' -> must attach existing_job_id
+        {
+            "company": "Stripe",
+            "title": "Staff Backend Engineer",
+            "stage": "hr_interview",
+            "reason": "HR screen invite",
+            "thread_id": "aaaabbbbccccdddd",
+            "date": "2026-12-10",
+        },
+        # Brand new external application with two emails (confirmed + rejected -> rejected wins)
+        {
+            "company": "Datadog",
+            "title": "Principal Engineer",
+            "stage": "confirmed",
+            "reason": "Received",
+            "thread_id": "2222333344445555",
+            "date": "2026-12-08",
+        },
+        {
+            "company": "Datadog",
+            "title": "Principal Engineer",
+            "stage": "rejected_by_company",
+            "reason": "Не подошёл опыт",
+            "thread_id": "2222333344445556",
+            "date": "2026-12-11",
+        },
+        # Placeholder company -> ignored
+        {
+            "company": "Confidential",
+            "title": "Engineer",
+            "stage": "confirmed",
+        },
+    ]
+
+    discovered, reclassified = normalize_discovered_applications(raw_new, applied_jobs, all_jobs=non_applied_jobs)
+    assert len(reclassified) == 1
+    assert reclassified[0]["company"] == "Teradata"
+
+    assert len(discovered) == 2
+    by_comp = {d["company"]: d for d in discovered}
+    assert by_comp["Stripe"]["existing_job_id"] == "li-2"
+    assert by_comp["Stripe"]["existing_user_status"] == "saved"
+    assert by_comp["Stripe"]["stage"] == "hr_interview"
+    assert by_comp["Stripe"]["applied_at"] == "2026-12-10"
+
+    assert by_comp["Datadog"]["existing_job_id"] is None
+    assert by_comp["Datadog"]["stage"] == "rejected_by_company"
+    assert by_comp["Datadog"]["reason"] == "Не подошёл опыт"
+    assert by_comp["Datadog"]["applied_at"] == "2026-12-08"

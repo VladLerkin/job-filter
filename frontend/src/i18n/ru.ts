@@ -342,6 +342,18 @@ export const ru = {
   'trackerSync.statsLine': 'Проверено писем: {scanned} · Релевантных: {matched} · Обновлено вакансий: {updated}',
   'trackerSync.savedNoteUpdated': 'Все изменения уже сохранены в базе — можно просто нажать «Закрыть».',
   'trackerSync.savedNoteNone': 'Синхронизация с базой завершена, новых изменений нет — можно просто нажать «Закрыть».',
+  'trackerSync.discoveredTitle': 'Найдены новые отклики в почте ({count})',
+  'trackerSync.discoveredSubtitle': 'Отметьте галочками те, которые нужно добавить в базу Applied:',
+  'trackerSync.selectAll': 'Выбрать все',
+  'trackerSync.deselectAll': 'Снять все',
+  'trackerSync.badgeNewRecord': 'новая запись',
+  'trackerSync.badgeFromDb': 'есть в {status}',
+  'trackerSync.approveSelected': 'Добавить выбранные ({count})',
+  'trackerSync.approving': 'Добавляем...',
+  'trackerSync.approvedDone': 'Добавлено в Applied: {added} (новых: {created}, из базы: {promoted})',
+  'trackerSync.approveError': 'Ошибка при добавлении откликов: {error}',
+  'trackerSync.approvedBanner': 'Выбранные отклики добавлены в базу ({count}).',
+  'trackerSync.openEmail': 'Открыть письмо',
 
   // AnalyticsView
   'analytics.title': 'Аналитика и воронка поиска',

@@ -132,3 +132,117 @@ def test_gmail_status_and_sync_endpoints(tmp_path, monkeypatch):
         r = client.post("/api/jobs/applied-tracker/sync-gmail", json={"days": 14})
         assert r.status_code == 400
         assert "Gmail IMAP" in r.json()["detail"]
+
+
+def test_filter_relevant_messages_drops_job_alert_digests_and_works_with_empty_applied():
+    messages = [
+        {"from": "jobalerts@linkedin.com", "subject": "New jobs for you: Staff Engineer", "snippet": "Apply now"},
+        {"from": "no-reply@ashbyhq.com", "subject": "Thank you for applying to Acme AI", "snippet": "We received your application"},
+    ]
+    relevant = filter_relevant_messages(messages, [])
+    assert len(relevant) == 1
+    assert relevant[0]["from"] == "no-reply@ashbyhq.com"
+
+
+def test_approve_discovered_applications_respects_stage_priority(tmp_path, monkeypatch):
+    from job_filter.db.connection import db_session, init_db
+    from job_filter.repositories import jobs_repo
+
+    db_path = tmp_path / "test_approve.db"
+    monkeypatch.setattr("job_filter.config.DB_PATH", db_path)
+    init_db(db_path)
+    app = create_app()
+    client = TestClient(app)
+
+    with db_session(db_path) as conn:
+        # 1. Existing job in 'saved' status -> should be promoted to applied
+        jobs_repo.replace_job(conn, {
+            "job_id": "li-saved-1",
+            "site": "linkedin",
+            "title": "Staff Backend Engineer",
+            "company": "Stripe",
+            "user_status": "saved",
+            "matched": 1,
+        })
+        # 2. Existing Applied job at tech_interview -> must NOT be downgraded to confirmed
+        jobs_repo.create_manual_application(conn, {
+            "job_id": "li-app-1",
+            "site": "linkedin",
+            "title": "Senior AI Engineer",
+            "company": "Anthropic",
+            "application_stage": "tech_interview",
+        })
+        # 3. Existing Applied job at hr_interview -> rejection MUST override and record rejected_after_stage
+        jobs_repo.create_manual_application(conn, {
+            "job_id": "li-app-2",
+            "site": "linkedin",
+            "title": "Principal Engineer",
+            "company": "Databricks",
+            "application_stage": "hr_interview",
+        })
+        conn.commit()
+
+    payload = {
+        "items": [
+            # Brand new external application
+            {
+                "company": "Linear",
+                "title": "Staff Engineer",
+                "stage": "hr_interview",
+                "reason": "HR screen invite",
+                "email_url": "https://mail.google.com/mail/u/0/#all/1234567890abcdef",
+                "applied_at": "2026-12-12",
+            },
+            # Promote saved DB job
+            {
+                "company": "Stripe",
+                "title": "Staff Backend Engineer",
+                "stage": "confirmed",
+                "reason": "Application received",
+                "email_url": "https://mail.google.com/mail/u/0/#all/abcdef1234567890",
+                "existing_job_id": "li-saved-1",
+            },
+            # Attempt downgrade on existing Applied job -> must keep tech_interview
+            {
+                "company": "Anthropic",
+                "title": "Senior AI Engineer",
+                "stage": "confirmed",
+                "reason": "Late confirmation",
+            },
+            # Rejection on existing Applied job -> must override hr_interview
+            {
+                "company": "Databricks",
+                "title": "Principal Engineer",
+                "stage": "rejected_by_company",
+                "reason": "Выбрали другого кандидата",
+            },
+        ]
+    }
+
+    r = client.post("/api/jobs/applied-tracker/approve-discovered", json=payload)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["created_count"] == 1
+    assert body["promoted_count"] == 1
+    assert body["updated_count"] == 1
+    assert body["skipped_count"] == 1
+
+    with db_session(db_path) as conn:
+        applied = jobs_repo.list_applied_jobs(conn)
+        by_comp = {j["company"]: j for j in applied}
+
+        assert by_comp["Linear"]["site"] == "gmail"
+        assert by_comp["Linear"]["job_id"].startswith("gmail-")
+        assert by_comp["Linear"]["application_stage"] == "hr_interview"
+
+        assert by_comp["Stripe"]["job_id"] == "li-saved-1"
+        assert by_comp["Stripe"]["user_status"] == "applied"
+        assert by_comp["Stripe"]["application_stage"] == "confirmed"
+
+        # Priority preserved: NOT downgraded!
+        assert by_comp["Anthropic"]["application_stage"] == "tech_interview"
+
+        # Rejection overrides active stage and records rejected_after_stage
+        assert by_comp["Databricks"]["application_stage"] == "rejected_by_company"
+        assert by_comp["Databricks"]["rejected_after_stage"] == "hr_interview"
+        assert by_comp["Databricks"]["company_reject_reason"] == "Выбрали другого кандидата"

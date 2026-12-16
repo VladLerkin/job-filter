@@ -98,6 +98,21 @@ class SyncGmailTrackerRequest(BaseModel):
     apply_updates: bool = True
 
 
+class DiscoveredApplicationItem(BaseModel):
+    company: str = Field(..., min_length=1)
+    title: str = Field(..., min_length=1)
+    stage: ApplicationStageLiteral = "confirmed"
+    reason: str | None = None
+    email_url: str | None = None
+    email_subject: str | None = None
+    applied_at: str | None = None
+    existing_job_id: str | None = None
+
+
+class ApproveDiscoveredApplicationsRequest(BaseModel):
+    items: list[DiscoveredApplicationItem] = Field(default_factory=list)
+
+
 class CandidateProfileRequest(BaseModel):
     profile_text: str = ""
     cv_text: str = ""

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from job_filter.api.deps import get_db
 from job_filter.api.schemas import (
+    ApproveDiscoveredApplicationsRequest,
     CreateManualApplicationRequest,
     SyncGmailTrackerRequest,
     SyncTrackerRequest,
@@ -200,5 +201,16 @@ def sync_applied_tracker_gmail_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
     except LLMError as e:
         raise HTTPException(status_code=502, detail=str(e))
+
+
+@router.post("/applied-tracker/approve-discovered")
+def approve_discovered_applications_endpoint(
+    body: ApproveDiscoveredApplicationsRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    return jobs_service.approve_discovered_applications(
+        conn,
+        [item.model_dump() for item in body.items],
+    )
 
 

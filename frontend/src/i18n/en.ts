@@ -344,6 +344,18 @@ export const en: Record<TranslationKey, string> = {
   'trackerSync.statsLine': 'Emails scanned: {scanned} · Relevant: {matched} · Jobs updated: {updated}',
   'trackerSync.savedNoteUpdated': 'All changes are already saved to the database — you can click “Close”.',
   'trackerSync.savedNoteNone': 'Database sync complete, no new changes — you can click “Close”.',
+  'trackerSync.discoveredTitle': 'New applications found in email ({count})',
+  'trackerSync.discoveredSubtitle': 'Select the ones you want to add to your Applied database:',
+  'trackerSync.selectAll': 'Select all',
+  'trackerSync.deselectAll': 'Deselect all',
+  'trackerSync.badgeNewRecord': 'new record',
+  'trackerSync.badgeFromDb': 'in {status}',
+  'trackerSync.approveSelected': 'Add selected ({count})',
+  'trackerSync.approving': 'Adding...',
+  'trackerSync.approvedDone': 'Added to Applied: {added} (new: {created}, promoted: {promoted})',
+  'trackerSync.approveError': 'Failed to add applications: {error}',
+  'trackerSync.approvedBanner': 'Selected applications have been added to the database ({count}).',
+  'trackerSync.openEmail': 'Open email',
 
   // AnalyticsView
   'analytics.title': 'Analytics & Search Funnel',

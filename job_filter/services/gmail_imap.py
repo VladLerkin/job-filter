@@ -362,6 +362,20 @@ def _parse_imap_fetch_data(fetch_data: list[Any]) -> list[dict[str, Any]]:
     return messages
 
 
+_JOB_ALERT_NOISE_SUBJECTS = (
+    "job alert",
+    "new jobs for you",
+    "jobs matching your",
+    "top jobs for you",
+    "recommended jobs",
+    "jobs you may be interested in",
+    "weekly digest",
+    "daily digest",
+    "новые вакансии для вас",
+    "подборка вакансий",
+)
+
+
 def filter_relevant_messages(
     messages: list[dict[str, Any]],
     applied_jobs: list[dict[str, Any]],
@@ -386,6 +400,7 @@ def filter_relevant_messages(
     keyword_hits: list[dict[str, Any]] = []
 
     for msg in messages:
+        subj_low = (msg.get("subject") or "").lower()
         haystack = " ".join(
             [msg.get("from") or "", msg.get("subject") or "", msg.get("snippet") or ""]
         ).lower()
@@ -394,6 +409,8 @@ def filter_relevant_messages(
 
         if any(tok in haystack for tok in company_tokens):
             company_hits.append(msg)
+        elif any(noise in subj_low for noise in _JOB_ALERT_NOISE_SUBJECTS):
+            continue
         elif any(kw in haystack for kw in JOB_EMAIL_KEYWORDS):
             keyword_hits.append(msg)
 

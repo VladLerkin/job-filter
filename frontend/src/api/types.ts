@@ -146,6 +146,33 @@ export interface TrackerSyncUpdateItem {
   reason?: string
 }
 
+export interface DiscoveredApplicationItem {
+  company: string
+  title: string
+  stage: ApplicationStage
+  reason?: string | null
+  email_url?: string | null
+  thread_id?: string | null
+  email_subject?: string | null
+  applied_at?: string | null
+  existing_job_id?: string | null
+  existing_user_status?: string | null
+}
+
+export interface ApproveDiscoveredApplicationsResponse {
+  created_count: number
+  promoted_count: number
+  updated_count: number
+  skipped_count: number
+  jobs: Array<{
+    job_id: string
+    company?: string
+    title?: string
+    stage: string
+    action: 'created' | 'promoted' | 'updated'
+  }>
+}
+
 export interface TrackerSyncResponse {
   summary?: string
   updated_count?: number
@@ -157,6 +184,8 @@ export interface TrackerSyncResponse {
   source?: string
   days?: number
   updates?: (TrackerSyncUpdateItem & { stage?: string })[]
+  discovered_applications?: DiscoveredApplicationItem[]
+  discovered_count?: number
 }
 
 export interface GmailImapStatusResponse {

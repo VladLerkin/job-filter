@@ -413,6 +413,20 @@ def list_applied_jobs(conn: sqlite3.Connection) -> list[dict]:
     return [dict(r) for r in cur.fetchall()]
 
 
+def list_non_applied_jobs_brief(conn: sqlite3.Connection) -> list[dict]:
+    """Возвращает облегчённый список не-applied вакансий для сопоставления с письмами из почты."""
+    cur = conn.execute(
+        """
+        SELECT job_id, company, title, user_status, application_email_url
+        FROM processed_jobs
+        WHERE COALESCE(user_status, 'new') != 'applied'
+          AND company IS NOT NULL AND trim(company) != ''
+        ORDER BY processed_at DESC
+        """
+    )
+    return [dict(r) for r in cur.fetchall()]
+
+
 def get_user_rejected_jobs(conn: sqlite3.Connection) -> list[dict]:
     """Возвращает список вакансий, отклоненных пользователем с указанием причины."""
     cur = conn.execute(

@@ -1,10 +1,12 @@
 import type {
   AnalyticsResponse,
+  ApproveDiscoveredApplicationsResponse,
   BlacklistResponse,
   CandidateProfileResponse,
   CandidateSkill,
   CreateManualApplicationPayload,
   CvPdfAnalysisResponse,
+  DiscoveredApplicationItem,
   FreeHireFacetsConfig,
   FreeHireFacetsResponse,
   GeoPreferences,
@@ -161,6 +163,15 @@ export const api = {
         apply_updates: true,
       }),
     }),
+
+  approveDiscoveredApplications: (items: DiscoveredApplicationItem[]) =>
+    request<ApproveDiscoveredApplicationsResponse>(
+      '/api/jobs/applied-tracker/approve-discovered',
+      {
+        method: 'POST',
+        body: JSON.stringify({ items }),
+      }
+    ),
 
   getHirifyFeeds: () => request<HirifyFeedsResponse>('/api/hirify/feeds'),
 

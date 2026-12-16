@@ -1,5 +1,19 @@
 # Release Notes
 
+## v2.6.0
+**Release Date:** December 16, 2026
+
+### Features & Architecture
+- **Email Discovery for External Applications (`job_filter/llm/application_tracker.py`, `job_filter/services/jobs_service.py`, `job_filter/repositories/jobs_repo.py`, `job_filter/api/routers/jobs.py`, `job_filter/api/schemas.py`):**
+  - Extended the Gmail/tracker LLM sync prompt and parser (`normalize_discovered_applications`) to detect genuine application responses (`confirmed`, interviews, `test_task`, `offer`, `rejected_by_company`) for companies not yet in the `Applied` tab while filtering out job-alert digests and newsletters.
+  - Added `POST /api/jobs/applied-tracker/approve-discovered` (`approve_discovered_applications`) so newly discovered email applications require explicit user approval before being added to the database (creating `site="gmail"` records for external roles or promoting matching `new`/`saved` jobs in-place without duplicates).
+  - Preserves strict stage-priority protection on existing `Applied` jobs: earlier stages never overwrite more advanced progress, while `rejected_by_company` overrides active stages (excluding `offer`) and records `rejected_after_stage`.
+  - Enabled Gmail IMAP sync to run even when the `Applied` list is initially empty and added noise filtering for job-alert digest subjects in `filter_relevant_messages` (`job_filter/services/gmail_imap.py`).
+
+### UI & Usability
+- **Approval Checklist in Tracker Sync Modal (`frontend/src/components/TrackerSyncModal.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/i18n/ru.ts`, `frontend/src/i18n/en.ts`):**
+  - Added a dedicated "New applications found in email" review section after sync with pre-checked items, Select All / Deselect All controls, origin badges (`new record` vs. `in new/saved`), stage badges, direct Gmail email links, and an "Add selected" action button (localized in RU and EN).
+
 ## v2.5.3
 **Release Date:** December 15, 2026
 

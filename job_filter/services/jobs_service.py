@@ -593,16 +593,23 @@ def sync_applied_tracker(
     from job_filter.llm.application_tracker import sync_tracker_with_llm
 
     applied_jobs = jobs_repo.list_applied_jobs(conn)
+    non_applied_jobs = jobs_repo.list_non_applied_jobs_brief(conn)
     applied_by_id = {j["job_id"]: j for j in applied_jobs if j.get("job_id")}
-    result = sync_tracker_with_llm(
-        applied_jobs=applied_jobs,
-        report_text=report_text,
-        skill_name=skill_name,
-    )
+    import inspect
+
+    sync_kwargs: dict[str, Any] = {
+        "applied_jobs": applied_jobs,
+        "report_text": report_text,
+        "skill_name": skill_name,
+    }
+    if "all_jobs" in inspect.signature(sync_tracker_with_llm).parameters:
+        sync_kwargs["all_jobs"] = non_applied_jobs
+    result = sync_tracker_with_llm(**sync_kwargs)
     updates = result.get("updates") or []
+    discovered = result.get("discovered_applications") or []
 
     # Автоматически конвертируем любые устаревшие #all/<hex> / thread-f:<dec> ссылки в надёжный rfc822msgid через IMAP
-    if updates:
+    if updates or discovered:
         from job_filter.services.gmail_imap import (
             extract_gmail_thrid_decimal,
             resolve_gmail_urls_via_imap,
@@ -610,12 +617,12 @@ def sync_applied_tracker(
 
         raw_urls_to_resolve = [
             u["email_url"]
-            for u in updates
+            for u in (*updates, *discovered)
             if u.get("email_url") and extract_gmail_thrid_decimal(u["email_url"])
         ]
         if raw_urls_to_resolve:
             imap_resolved = resolve_gmail_urls_via_imap(raw_urls_to_resolve)
-            for u in updates:
+            for u in (*updates, *discovered):
                 if u.get("email_url") in imap_resolved:
                     u["email_url"] = imap_resolved[u["email_url"]]
 
@@ -708,6 +715,200 @@ def sync_applied_tracker(
         "skipped_downgrade_count": skipped_downgrade_count,
         "stage_counts": counts,
         "updates": updates,
+        "discovered_applications": discovered,
+        "discovered_count": len(discovered),
+    }
+
+
+def approve_discovered_applications(
+    conn: sqlite3.Connection,
+    items: list[dict],
+) -> dict:
+    """Создаёт или переводит в Applied подтверждённые пользователем отклики, найденные в почте.
+
+    Сохраняет приоритеты стадий: если запись уже есть в Applied, более ранняя стадия
+    не перебивает текущую (кроме `rejected_by_company`).
+    """
+    from job_filter.llm.application_tracker import (
+        _extract_canonical_email_key,
+        _find_matching_jobs_by_company_and_role,
+        _role_tokens,
+        normalize_stage,
+    )
+
+    if not items:
+        return {
+            "created_count": 0,
+            "promoted_count": 0,
+            "updated_count": 0,
+            "skipped_count": 0,
+            "jobs": [],
+        }
+
+    applied_jobs = jobs_repo.list_applied_jobs(conn)
+    applied_by_email: dict[str, dict] = {}
+    for j in applied_jobs:
+        ekey = _extract_canonical_email_key(j.get("application_email_url"))
+        if ekey:
+            applied_by_email[ekey] = j
+
+    created_count = 0
+    promoted_count = 0
+    updated_count = 0
+    skipped_count = 0
+    affected_jobs: list[dict] = []
+
+    for raw in items:
+        company = (raw.get("company") or "").strip()
+        title = (raw.get("title") or "").strip()
+        if not company or not title:
+            skipped_count += 1
+            continue
+
+        stage = normalize_stage(raw.get("stage") or "confirmed")
+        reason = (raw.get("reason") or "").strip() or None
+        email_subject = (raw.get("email_subject") or "").strip() or None
+        applied_at = (raw.get("applied_at") or "").strip() or None
+        email_url = normalize_gmail_email_url(
+            raw.get("email_url"),
+            company=company,
+            email_subject=email_subject,
+            title=title,
+        )
+        existing_job_id = (raw.get("existing_job_id") or "").strip() or None
+
+        # 1. Проверяем, нет ли уже этой записи в БД (по existing_job_id, email_url или company+role среди Applied)
+        target_job: dict | None = None
+        if existing_job_id:
+            target_job = jobs_repo.get_job(conn, existing_job_id)
+
+        if target_job is None and email_url:
+            ekey = _extract_canonical_email_key(email_url)
+            if ekey and ekey in applied_by_email:
+                target_job = applied_by_email[ekey]
+
+        if target_job is None:
+            matches = _find_matching_jobs_by_company_and_role(company, title, email_subject, applied_jobs)
+            title_tokens = _role_tokens(title)
+            for m in matches:
+                m_tokens = _role_tokens(m.get("title"))
+                if not title_tokens or not m_tokens or (title_tokens & m_tokens):
+                    target_job = m
+                    break
+
+        # 2. Если запись уже есть в Applied — применяем строгую защиту приоритета стадий
+        if target_job is not None and (target_job.get("user_status") or "") == "applied":
+            jid = target_job["job_id"]
+            cur_stage = target_job.get("application_stage") or "applied"
+            existing_email = (
+                normalize_gmail_email_url(
+                    target_job.get("application_email_url"),
+                    company=target_job.get("company"),
+                    title=target_job.get("title"),
+                )
+                or ""
+            )
+            decision = _should_apply_tracker_stage(cur_stage, stage)
+            if decision == "skip":
+                email_arg = (
+                    _pick_better_email_url(existing_email, email_url, allow_replace_exact=False)
+                    if (email_url and not _is_gmail_search_url(email_url))
+                    else _UNSET
+                )
+                if email_arg is not _UNSET:
+                    jobs_repo.set_application_stage(
+                        conn,
+                        job_id=jid,
+                        application_stage=cur_stage,
+                        company_reject_reason=_UNSET,
+                        application_email_url=email_arg,
+                    )
+                    updated_count += 1
+                    affected_jobs.append({"job_id": jid, "company": target_job.get("company"), "title": target_job.get("title"), "stage": cur_stage, "action": "updated"})
+                else:
+                    skipped_count += 1
+                continue
+
+            if decision == "enrich_only":
+                existing_reason = (target_job.get("company_reject_reason") or "").strip()
+                reason_arg = reason if (reason and not existing_reason) else _UNSET
+                email_arg = _pick_better_email_url(existing_email, email_url, allow_replace_exact=False)
+                if reason_arg is _UNSET and email_arg is _UNSET:
+                    skipped_count += 1
+                    continue
+                jobs_repo.set_application_stage(
+                    conn,
+                    job_id=jid,
+                    application_stage=cur_stage,
+                    company_reject_reason=reason_arg,
+                    application_email_url=email_arg,
+                )
+                updated_count += 1
+                affected_jobs.append({"job_id": jid, "company": target_job.get("company"), "title": target_job.get("title"), "stage": cur_stage, "action": "updated"})
+                continue
+
+            email_arg = _pick_better_email_url(existing_email, email_url, allow_replace_exact=True)
+            jobs_repo.set_application_stage(
+                conn,
+                job_id=jid,
+                application_stage=stage,
+                company_reject_reason=reason if reason is not None else _UNSET,
+                application_email_url=email_arg,
+            )
+            updated_count += 1
+            affected_jobs.append({"job_id": jid, "company": target_job.get("company"), "title": target_job.get("title"), "stage": stage, "action": "updated"})
+            continue
+
+        # 3. Если запись есть в БД со статусом new/saved/hidden/rejected — переводим в Applied
+        if target_job is not None:
+            jid = target_job["job_id"]
+            jobs_repo.set_application_stage(
+                conn,
+                job_id=jid,
+                application_stage=stage,
+                company_reject_reason=reason if reason is not None else _UNSET,
+                application_email_url=email_url if email_url is not None else _UNSET,
+                applied_at=applied_at if applied_at is not None else _UNSET,
+            )
+            promoted_count += 1
+            refreshed = jobs_repo.get_job(conn, jid)
+            if refreshed:
+                applied_jobs.append(refreshed)
+                ekey = _extract_canonical_email_key(refreshed.get("application_email_url"))
+                if ekey:
+                    applied_by_email[ekey] = refreshed
+            affected_jobs.append({"job_id": jid, "company": target_job.get("company"), "title": target_job.get("title"), "stage": stage, "action": "promoted"})
+            continue
+
+        # 4. Новая запись, которой нет в базе — создаём с site='gmail'
+        job_id = f"gmail-{uuid.uuid4().hex[:10]}"
+        record = {
+            "job_id": job_id,
+            "site": "gmail",
+            "title": title,
+            "original_title": title,
+            "company": company,
+            "applied_at": applied_at,
+            "application_stage": stage,
+            "company_reject_reason": reason,
+            "application_email_url": email_url,
+            "rejected_after_stage": "applied" if stage == "rejected_by_company" else None,
+        }
+        created = jobs_repo.create_manual_application(conn, record)
+        applied_jobs.append(created)
+        ekey = _extract_canonical_email_key(created.get("application_email_url"))
+        if ekey:
+            applied_by_email[ekey] = created
+        created_count += 1
+        affected_jobs.append({"job_id": job_id, "company": company, "title": title, "stage": stage, "action": "created"})
+
+    conn.commit()
+    return {
+        "created_count": created_count,
+        "promoted_count": promoted_count,
+        "updated_count": updated_count,
+        "skipped_count": skipped_count,
+        "jobs": affected_jobs,
     }
 
 
@@ -737,28 +938,13 @@ def sync_applied_tracker_from_gmail(
 
     lookback_days = max(1, min(180, int(days or config.GMAIL_IMAP_DAYS)))
     applied_jobs = jobs_repo.list_applied_jobs(conn)
-    if not applied_jobs:
-        return {
-            "summary": "В разделе Applied пока нет вакансий для сверки.",
-            "used_llm": False,
-            "applied_total": 0,
-            "matched_count": 0,
-            "updated_count": 0,
-            "skipped_downgrade_count": 0,
-            "stage_counts": {"confirmed": 0, "interview": 0, "offer": 0, "rejected_by_company": 0},
-            "updates": [],
-            "emails_scanned": 0,
-            "emails_matched_filter": 0,
-            "source": "gmail_imap",
-            "days": lookback_days,
-        }
 
     messages = fetch_recent_gmail_messages(days=lookback_days)
     relevant = filter_relevant_messages(messages, applied_jobs)
 
     if not relevant:
         return {
-            "summary": f"Проверено писем за {lookback_days} дн.: {len(messages)}. Релевантных писем по активным откликам не найдено.",
+            "summary": f"Проверено писем за {lookback_days} дн.: {len(messages)}. Релевантных писем по откликам не найдено.",
             "used_llm": False,
             "applied_total": len(applied_jobs),
             "matched_count": 0,
@@ -766,6 +952,8 @@ def sync_applied_tracker_from_gmail(
             "skipped_downgrade_count": 0,
             "stage_counts": {"confirmed": 0, "interview": 0, "offer": 0, "rejected_by_company": 0},
             "updates": [],
+            "discovered_applications": [],
+            "discovered_count": 0,
             "emails_scanned": len(messages),
             "emails_matched_filter": 0,
             "source": "gmail_imap",
