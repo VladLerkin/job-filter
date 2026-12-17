@@ -1,5 +1,15 @@
 # Release Notes
 
+## v2.6.1
+**Release Date:** December 17, 2026
+
+### Bug Fixes & Maintenance
+- **Python Dependencies (`requirements.txt`, `pyproject.toml`):**
+  - Updated `fastapi` (`0.165.1` -> `0.168.1`), `uvicorn` (`0.55.0` -> `0.58.0`), `pypdf` (`7.2.0` -> `7.4.1`), and `python-multipart` (`0.0.34` -> `0.0.36`).
+  - Removed the temporary `opentelemetry-api<1.46.0` workaround pin now that `fastapi>=0.168.0` is compatible with `opentelemetry-api` (`1.45.3` -> `1.46.2`).
+- **Frontend Dependencies (`frontend/package-lock.json`):**
+  - Updated `@tanstack/react-query` (`5.108.4` -> `5.108.7`), `@types/node` (`22.20.7` -> `22.20.8`), `@types/react` (`19.3.3` -> `19.3.4`), `lucide-react` (`1.87.0` -> `1.94.0`), and `vite` (`8.4.1` -> `8.4.4`).
+
 ## v2.6.0
 **Release Date:** December 16, 2026
 
