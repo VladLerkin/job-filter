@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vladlerkin.github.io/job-filter/sitemap.xml

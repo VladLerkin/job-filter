@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Filter — Free AI-Powered Job Search Workspace &amp; Application CRM</title>
+  <meta name="description" content="Free, open-source, local-first AI job search workspace and application CRM for macOS, Windows, and Linux. Aggregate vacancies from LinkedIn, Hirify, FreeHire, and Upwork, score matches against your resume, and manage interviews." />
+  <meta name="author" content="Vladislav Iarygin (VladLerkin)" />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <meta name="google-site-verification" content="ZrnS8WNjIGjsLw68hrQuG3UxQF6zfqWV7uTOJsyU1FY" />
+  <meta name="yandex-verification" content="4e6c457e53fba712" />
+  <link rel="canonical" href="https://vladlerkin.github.io/job-filter/" />
+  <link rel="icon" type="image/png" href="icon.png" />
+
+  <!-- Open Graph / Social Preview -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://vladlerkin.github.io/job-filter/" />
+  <meta property="og:title" content="Job Filter — Personal AI Job Search Workspace &amp; Application CRM" />
+  <meta property="og:description" content="Collect vacancies from LinkedIn, Hirify, FreeHire, and Upwork, score each role 0–100 against your PDF resume with AI, and track every application and interview locally." />
+  <meta property="og:image" content="https://vladlerkin.github.io/job-filter/icon.png" />
+  <meta property="og:site_name" content="Job Filter" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Job Filter — Free AI Job Search Workspace &amp; CRM" />
+  <meta name="twitter:description" content="Aggregate jobs from multiple boards, score vacancies against your resume with AI, and manage applications locally on macOS, Windows, and Linux." />
+  <meta name="twitter:image" content="https://vladlerkin.github.io/job-filter/icon.png" />
+
+  <!-- Schema.org: WebSite -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    "@id": "https://vladlerkin.github.io/job-filter/#website",
+    "url": "https://vladlerkin.github.io/job-filter/",
+    "name": "Job Filter",
+    "inLanguage": "en"
+  }
+  </script>
+
+  <!-- Schema.org: SoftwareApplication -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Job Filter",
+    "alternateName": "Job Filter AI Job Search Workspace & Application CRM",
+    "description": "Free, open-source, local-first AI-powered job search workspace and application CRM for macOS, Windows, and Linux. Aggregates vacancies from LinkedIn, Hirify, FreeHire, and Upwork, scores each role against your resume, and tracks applications and interviews in SQLite.",
+    "applicationCategory": "BusinessApplication",
+    "operatingSystem": "macOS, Windows, Linux",
+    "softwareVersion": "2.6.2",
+    "url": "https://vladlerkin.github.io/job-filter/",
+    "downloadUrl": "https://github.com/VladLerkin/job-filter/releases/latest",
+    "codeRepository": "https://github.com/VladLerkin/job-filter",
+    "image": "https://vladlerkin.github.io/job-filter/icon.png",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "author": {
+      "@type": "Person",
+      "name": "Vladislav Iarygin",
+      "url": "https://github.com/VladLerkin"
+    },
+    "featureList": [
+      "Multi-board vacancy aggregation from LinkedIn, Hirify, FreeHire, and Upwork",
+      "AI screening and 0-100 match scoring against your PDF resume and skills matrix",
+      "Fast split-screen inbox triage with keyboard shortcuts and one-click ATS blacklisting",
+      "Application and interview CRM with Kanban, table views, stage plans, notes, and reminders",
+      "PDF resume import with interactive skill diff modal and funnel analytics",
+      "Local-first SQLite storage with one-command install and automatic GitHub Releases updates"
+    ]
+  }
+  </script>
+
+  <!-- Schema.org: FAQPage for Google & AI Search (Gemini, Perplexity, ChatGPT) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How does Job Filter score vacancies against my resume?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Upload your PDF resume once and Job Filter extracts your candidate profile and technical skills with years of experience. When new vacancies are scraped from LinkedIn, Hirify, FreeHire, or Upwork, AI enriches each description and calculates a 0–100 match score highlighting matched skills, missing skills, and location eligibility."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Is Job Filter free and open-source?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Job Filter is 100% free and open-source on GitHub (VladLerkin/job-filter) with no subscriptions, no ads, and no cloud intermediary."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Where are my resume, applications, and interview notes stored?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Job Filter is strictly local-first. All vacancies, resume data, applications, and interview notes are stored locally on your machine in an SQLite database (jobs.db) inside your user application data folder, so updates never overwrite your data."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "How do I install and update Job Filter on macOS, Windows, or Linux?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Run the one-line installer script for macOS/Linux (curl) or Windows (PowerShell). It uses uv to manage Python automatically, bundles the prebuilt React UI, creates a Desktop shortcut, and automatically checks for updates from GitHub Releases on launch."
+        }
+      }
+    ]
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131a2e;
+      --surface-2: #1a233d;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #eef2ff;
+      --muted: #9aa7c7;
+      --accent: #6366f1;
+      --accent-hover: #818cf8;
+      --green: #34d399;
+      --orange: #f59e0b;
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f8fc;
+        --surface: #ffffff;
+        --surface-2: #eef2fa;
+        --border: rgba(15, 23, 42, 0.1);
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #4f46e5;
+        --accent-hover: #4338ca;
+        --green: #059669;
+        --orange: #d97706;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .container {
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 1.15rem;
+    }
+
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      flex-wrap: wrap;
+      font-size: 0.95rem;
+    }
+
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    .hero {
+      padding: 64px 0 48px;
+      text-align: center;
+    }
+
+    .hero-icon {
+      width: 88px;
+      height: 88px;
+      border-radius: 22px;
+      margin-bottom: 20px;
+      box-shadow: 0 12px 32px rgba(99, 102, 241, 0.28);
+    }
+
+    .pill {
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--green);
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 3.1rem);
+      line-height: 1.15;
+      margin: 0 auto 16px;
+      max-width: 800px;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      font-size: 1.15rem;
+      color: var(--muted);
+      max-width: 700px;
+      margin: 0 auto 32px;
+    }
+
+    .download-panel {
+      max-width: 700px;
+      margin: 0 auto 18px;
+      padding: 22px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+
+    .install-tabs {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+
+    .tab-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .tab-btn:hover {
+      color: var(--text);
+      border-color: var(--accent);
+    }
+
+    .tab-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .cmd-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      text-align: left;
+      overflow-x: auto;
+    }
+
+    .cmd-box code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      font-size: 0.88rem;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .copy-btn {
+      flex-shrink: 0;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .install-note {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin: 0 0 16px;
+    }
+
+    .cta-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.96rem;
+      border: 1px solid transparent;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--surface-2);
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    .donate-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.98rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: color 0.15s ease;
+    }
+
+    .donate-link:hover {
+      color: var(--text);
+      text-decoration: underline;
+    }
+
+    .hero-secondary-links {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+
+    .hero-secondary-links a { color: var(--muted); }
+    .hero-secondary-links a:hover { color: var(--text); }
+
+    section {
+      padding: 44px 0;
+      border-top: 1px solid var(--border);
+    }
+
+    h2 {
+      font-size: 1.75rem;
+      margin: 0 0 10px;
+      letter-spacing: -0.01em;
+    }
+
+    .section-lead {
+      color: var(--muted);
+      margin: 0 0 28px;
+      max-width: 720px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .card h3 {
+      margin: 0 0 8px;
+      font-size: 1.08rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .faq-list {
+      display: grid;
+      gap: 14px;
+    }
+
+    .faq-item {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+    }
+
+    .faq-item h3 {
+      margin: 0 0 6px;
+      font-size: 1.05rem;
+    }
+
+    .faq-item p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    footer {
+      padding: 36px 0 48px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .footer-links {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container nav">
+      <a class="brand" href="https://vladlerkin.github.io/job-filter/">
+        <img src="icon.png" alt="Job Filter app icon" />
+        <span>Job Filter</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#download">Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/VladLerkin/job-filter" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero" style="border-top: none;">
+      <img class="hero-icon" src="icon.png" alt="Job Filter logo" />
+      <div>
+        <span class="pill" id="latest-version-pill">Free &amp; Open Source • v2.6.2</span>
+      </div>
+      <h1>Cut through job noise. Score matches with AI &amp; track every interview.</h1>
+      <p class="subtitle">
+        A personal, local-first AI job search workspace and application CRM.
+        Aggregate vacancies from LinkedIn, Hirify, FreeHire, and Upwork, score each role 0–100 against your resume, and manage every application stage in one place.
+      </p>
+
+      <div class="download-panel" id="download">
+        <div class="install-tabs" role="tablist" aria-label="Install by Platform">
+          <button class="tab-btn active" id="tab-unix" role="tab" aria-selected="true" data-cmd="curl -fsSL https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.sh | sh">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.79-.96 2.84 1.04.08 2.09-.52 2.72-1.3z"/></svg>
+            macOS / Linux
+          </button>
+          <button class="tab-btn" id="tab-windows" role="tab" aria-selected="false" data-cmd="irm https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.ps1 | iex">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55 10.35 4.5v7.05H3V5.55zm0 12.9 7.35 1.05v-7H3v5.95zm8.25 1.18L21 21v-8.45h-9.75v7.08zm0-15.26v7.18H21V3l-9.75 1.37z"/></svg>
+            Windows (PowerShell)
+          </button>
+        </div>
+
+        <div class="cmd-box">
+          <code id="install-cmd">curl -fsSL https://raw.githubusercontent.com/VladLerkin/job-filter/main/scripts/install.sh | sh</code>
+          <button class="copy-btn" id="copy-cmd-btn" type="button">Copy</button>
+        </div>
+
+        <p class="install-note">
+          No <code>git</code>, Node.js, or manual venv needed — creates a Desktop shortcut, auto-updates on launch, and opens at <code>http://127.0.0.1:8000</code>.
+        </p>
+
+        <div class="cta-row">
+          <a class="btn btn-primary" id="download-latest-btn" href="https://github.com/VladLerkin/job-filter/releases/latest" target="_blank" rel="noopener">
+            ⬇️ Latest GitHub Release
+          </a>
+          <a class="btn btn-secondary" id="dl-wheel" href="https://github.com/VladLerkin/job-filter/releases/latest" target="_blank" rel="noopener">
+            📦 Python Wheel (.whl)
+          </a>
+        </div>
+      </div>
+
+      <div class="hero-secondary-links">
+        <a href="https://github.com/VladLerkin/job-filter" target="_blank" rel="noopener">⭐ View on GitHub</a>
+        <a href="https://github.com/VladLerkin/job-filter/blob/main/README.md" target="_blank" rel="noopener">📖 Documentation (README)</a>
+        <a href="https://github.com/VladLerkin/job-filter/blob/main/RELEASE_NOTES.md" target="_blank" rel="noopener">📄 Release Notes</a>
+      </div>
+    </section>
+
+    <section id="features">
+      <h2>Why Job Filter?</h2>
+      <p class="section-lead">
+        Built with FastAPI, SQLite, and a prebuilt React + TypeScript UI so your entire job search pipeline runs locally on your own machine.
+      </p>
+      <div class="grid">
+        <article class="card">
+          <h3>🔍 Multi-Board Discovery</h3>
+          <p>Aggregates vacancies from <strong>LinkedIn</strong>, <strong>Hirify</strong>, <strong>FreeHire</strong>, and <strong>Upwork</strong> into a single deduplicated inbox, manually or via one-click auto-run.</p>
+        </article>
+        <article class="card">
+          <h3>🧠 AI Screening &amp; 0–100 Scoring</h3>
+          <p>Analyzes full job descriptions against your resume, skills matrix, and location preferences — assigning a clear <code>0–100</code> match score with matched and missing skills.</p>
+        </article>
+        <article class="card">
+          <h3>⚡ Fast Split-Screen Inbox Triage</h3>
+          <p>Review top matches with keyboard shortcuts, open postings directly, mark applications, or permanently blacklist broken ATS portals and unwanted employers in one click.</p>
+        </article>
+        <article class="card">
+          <h3>📋 Application &amp; Interview CRM</h3>
+          <p>Kanban and table views for all applications, plus a dedicated workspace for active interviews, test tasks, stage plans, notes, and follow-up reminders.</p>
+        </article>
+        <article class="card">
+          <h3>📄 PDF Resume Setup &amp; Analytics</h3>
+          <p>Upload a PDF resume to automatically populate your skills matrix with an interactive diff modal, and track your conversion funnel, response rates, and rejection reasons.</p>
+        </article>
+        <article class="card">
+          <h3>🔒 Local-First &amp; Auto-Updating</h3>
+          <p>Your SQLite database (<code>jobs.db</code>) stays safely outside the package on your own machine. Double-click the Desktop shortcut to auto-update and launch in seconds.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Frequently Asked Questions</h2>
+      <div class="faq-list">
+        <div class="faq-item">
+          <h3>How does Job Filter score vacancies against my resume?</h3>
+          <p>Upload your PDF resume in the web UI and Job Filter extracts your candidate profile, technical skills, and years of experience into an editable skills matrix. Each scraped vacancy is enriched by AI and scored from 0 to 100 based on skill overlap, experience fit, and location rules.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Is Job Filter free and open-source?</h3>
+          <p>Yes. The entire source code (FastAPI backend + React/TypeScript frontend) is open-source on <a href="https://github.com/VladLerkin/job-filter" target="_blank" rel="noopener">GitHub</a> and completely free to use.</p>
+        </div>
+        <div class="faq-item">
+          <h3>Where are my resume, applications, and interview notes stored?</h3>
+          <p>Everything stays strictly local on your device in an SQLite database (<code>jobs.db</code>) inside your user application support directory (<code>~/Library/Application Support/JobFilter/</code> on macOS or <code>%APPDATA%\JobFilter\</code> on Windows), so upgrades never overwrite your data.</p>
+        </div>
+        <div class="faq-item">
+          <h3>How do installation and updates work?</h3>
+          <p>Use the one-line installer for macOS/Linux or Windows PowerShell. It installs via <code>uv</code> with the React UI already bundled, adds a Desktop shortcut, and checks GitHub Releases automatically every time you launch.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="support">
+      <h2>Support the Project</h2>
+      <p class="section-lead">
+        Job Filter is 100% free, open-source, and ad-free. If it helps you land better interviews faster and stay organized during your job search, you can support ongoing development.
+      </p>
+      <a class="donate-link" href="https://www.donationalerts.com/r/vladlerkin" target="_blank" rel="noopener">
+        ❤️ Support on DonationAlerts
+      </a>
+    </section>
+  </main>
+
+  <footer class="container">
+    <div>
+      <strong>Job Filter</strong> — Open-source AI job search workspace &amp; CRM by <a href="https://github.com/VladLerkin" target="_blank" rel="noopener">VladLerkin</a>.
+    </div>
+    <div class="footer-links">
+      <a href="https://github.com/VladLerkin/job-filter" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/VladLerkin/job-filter/blob/main/README.md" target="_blank" rel="noopener">README</a>
+      <a href="https://github.com/VladLerkin/job-filter/releases" target="_blank" rel="noopener">Releases</a>
+      <a href="https://github.com/VladLerkin/job-filter/blob/main/RELEASE_NOTES.md" target="_blank" rel="noopener">Changelog</a>
+      <a href="https://www.donationalerts.com/r/vladlerkin" target="_blank" rel="noopener">Support Project ❤️</a>
+    </div>
+  </footer>
+
+  <script>
+    // Platform install tab switcher & copy button
+    (function () {
+      var tabs = document.querySelectorAll(".tab-btn");
+      var cmdEl = document.getElementById("install-cmd");
+      var copyBtn = document.getElementById("copy-cmd-btn");
+
+      tabs.forEach(function (tab) {
+        tab.addEventListener("click", function () {
+          tabs.forEach(function (t) {
+            t.classList.remove("active");
+            t.setAttribute("aria-selected", "false");
+          });
+          tab.classList.add("active");
+          tab.setAttribute("aria-selected", "true");
+          if (cmdEl) cmdEl.textContent = tab.getAttribute("data-cmd") || "";
+          if (copyBtn) copyBtn.textContent = "Copy";
+        });
+      });
+
+      if (copyBtn && cmdEl) {
+        copyBtn.addEventListener("click", function () {
+          if (!navigator.clipboard) return;
+          navigator.clipboard.writeText(cmdEl.textContent || "").then(function () {
+            copyBtn.textContent = "Copied!";
+            setTimeout(function () { copyBtn.textContent = "Copy"; }, 1800);
+          }).catch(function () {});
+        });
+      }
+    })();
+
+    // Automatically refresh latest version and direct wheel download link from GitHub Releases
+    fetch("https://api.github.com/repos/VladLerkin/job-filter/releases/latest")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data || !data.tag_name) return;
+        var pill = document.getElementById("latest-version-pill");
+        if (pill) pill.textContent = "Free & Open Source • " + data.tag_name;
+        var btn = document.getElementById("download-latest-btn");
+        if (btn && data.html_url) btn.href = data.html_url;
+        if (Array.isArray(data.assets)) {
+          data.assets.forEach(function (asset) {
+            if (!asset || !asset.name || !asset.browser_download_url) return;
+            if (asset.name.toLowerCase().endsWith(".whl")) {
+              var wheelBtn = document.getElementById("dl-wheel");
+              if (wheelBtn) wheelBtn.href = asset.browser_download_url;
+            }
+          });
+        }
+      })
+      .catch(function () {});
+  </script>
+</body>
+</html>

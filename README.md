@@ -2,6 +2,7 @@
 
 > **Personal AI-powered job search workspace and application CRM.**
 
+[![Website](https://img.shields.io/badge/Website-vladlerkin.github.io-4F46E5.svg?logo=githubpages&logoColor=white)](https://vladlerkin.github.io/job-filter/)
 [![Support the Project](https://img.shields.io/badge/Support%20the%20Project-DonationAlerts-F57507.svg)](https://www.donationalerts.com/r/vladlerkin)
 
 **Job Filter** collects vacancies from multiple job boards, cuts through noise and location restrictions, scores each role against your resume, and helps you manage every application and interview stage in one place.
