@@ -1,5 +1,14 @@
 # Release Notes
 
+## v2.6.2
+**Release Date:** December 19, 2026
+
+### Bug Fixes & Maintenance
+- **Python Dependencies (`requirements.txt`):**
+  - Updated `fastapi` (`0.168.1` -> `0.168.3`), `pypdf` (`7.4.1` -> `7.4.2`), and `python-multipart` (`0.0.36` -> `0.0.37`).
+- **Frontend Dependencies (`frontend/package-lock.json`):**
+  - Updated `@tanstack/react-query` (`5.108.7` -> `5.108.9`) and `typescript` (`7.0.2` -> `7.1.2`).
+
 ## v2.6.1
 **Release Date:** December 17, 2026
 
