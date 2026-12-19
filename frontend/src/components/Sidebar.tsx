@@ -107,9 +107,11 @@ export function Sidebar({
       {/* Brand */}
       <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-800/80">
         <div className="flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center shadow-sm shadow-indigo-500/20">
-            <Sparkles className="w-4 h-4 text-white" />
-          </div>
+          <img
+            src={`${import.meta.env.BASE_URL}icon.svg`}
+            alt="Job Filter"
+            className="w-7 h-7 rounded-lg shadow-sm shadow-indigo-500/20"
+          />
           <div className="leading-tight">
             <div className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
               Job Filter
