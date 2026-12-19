@@ -107,11 +107,30 @@ export function Sidebar({
       {/* Brand */}
       <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-800/80">
         <div className="flex items-center gap-2.5">
-          <img
-            src={`${import.meta.env.BASE_URL}icon.svg`}
-            alt="Job Filter"
-            className="w-7 h-7 rounded-lg shadow-sm shadow-indigo-500/20"
-          />
+          <svg
+            viewBox="0 0 512 512"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            className="w-7 h-7 rounded-lg shadow-sm shadow-indigo-500/20 shrink-0"
+            aria-label="Job Filter"
+          >
+            <defs>
+              <linearGradient id="jf-sb-bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#4F46E5" />
+                <stop offset="100%" stopColor="#1D4ED8" />
+              </linearGradient>
+              <linearGradient id="jf-sb-dot" x1="330" y1="316" x2="382" y2="368" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stopColor="#6EE7B7" />
+                <stop offset="100%" stopColor="#10B981" />
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" rx="114" fill="url(#jf-sb-bg)" />
+            <rect x="3" y="3" width="506" height="506" rx="111" stroke="#FFFFFF" strokeOpacity="0.18" strokeWidth="6" />
+            <rect x="108" y="148" width="296" height="44" rx="22" fill="#FFFFFF" />
+            <rect x="152" y="234" width="208" height="44" rx="22" fill="#FFFFFF" fillOpacity="0.82" />
+            <rect x="196" y="320" width="104" height="44" rx="22" fill="#FFFFFF" fillOpacity="0.64" />
+            <circle cx="356" cy="342" r="26" fill="url(#jf-sb-dot)" />
+          </svg>
           <div className="leading-tight">
             <div className="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
               Job Filter
