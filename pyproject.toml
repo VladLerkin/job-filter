@@ -7,6 +7,7 @@ name = "job-filter"
 dynamic = ["version"]
 description = "Personal AI-powered job search workspace and application CRM"
 readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.11"
 dependencies = [
     "python-jobspy>=1.5.0",
