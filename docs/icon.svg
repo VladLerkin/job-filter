@@ -1,0 +1,19 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#141824"/>
+      <stop offset="100%" stop-color="#090B10"/>
+    </linearGradient>
+    <linearGradient id="heroBar" x1="350" y1="156" x2="350" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#bg)"/>
+  <rect x="3" y="3" width="506" height="506" rx="111" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="6"/>
+  <rect x="108" y="292" width="44" height="88" rx="14" fill="#2A3248"/>
+  <rect x="180" y="244" width="44" height="136" rx="14" fill="#3B4664"/>
+  <rect x="252" y="272" width="44" height="108" rx="14" fill="#2A3248"/>
+  <rect x="324" y="156" width="52" height="224" rx="16" fill="url(#heroBar)"/>
+  <circle cx="350" cy="112" r="18" fill="#34D399"/>
+</svg>
