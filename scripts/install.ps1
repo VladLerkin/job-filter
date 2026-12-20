@@ -46,10 +46,13 @@ try {
 }
 
 # 3. Create double-clickable Desktop shortcut
-$localBin = Join-Path $HOME ".local\bin\job-filter.exe"
+$localBinDir = Join-Path $HOME ".local\bin"
+$localBin = Join-Path $localBinDir "job-filter.exe"
 $jobFilterExe = $null
 if (Test-Path $localBin) {
     $jobFilterExe = $localBin
+    # Ensure .local\bin is first in PATH so install-shortcut resolves this binary, not an older one
+    $env:PATH = "$localBinDir;$env:PATH"
 } else {
     $cmd = Get-Command job-filter -ErrorAction SilentlyContinue
     if ($cmd) {

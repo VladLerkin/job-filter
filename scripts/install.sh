@@ -36,7 +36,7 @@ uv tool update-shell >/dev/null 2>&1 || true
 # 3. Create double-clickable Desktop shortcut
 JOB_FILTER_BIN="${HOME}/.local/bin/job-filter"
 if [ -x "${JOB_FILTER_BIN}" ]; then
-  "${JOB_FILTER_BIN}" install-shortcut || true
+  PATH="${HOME}/.local/bin:${PATH}" "${JOB_FILTER_BIN}" install-shortcut || true
 elif command -v job-filter >/dev/null 2>&1; then
   job-filter install-shortcut || true
 fi

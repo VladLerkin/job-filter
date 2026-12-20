@@ -381,13 +381,29 @@ def _get_default_desktop_dir() -> Path:
     return Path.home() / "Desktop"
 
 
+def _resolve_current_executable() -> str:
+    """Resolves the path to this installed `job-filter` executable.
+
+    Prefers the currently running `job-filter` entrypoint or `~/.local/bin/job-filter(.exe)`
+    over `shutil.which("job-filter")` so an older copy earlier in PATH does not hijack
+    the Desktop shortcut.
+    """
+    exe_name = "job-filter.exe" if sys.platform == "win32" else "job-filter"
+    if sys.argv and sys.argv[0]:
+        candidate = Path(sys.argv[0])
+        if candidate.name.lower() in ("job-filter", "job-filter.exe") and candidate.is_file():
+            return str(candidate.resolve())
+    uv_bin = Path.home() / ".local" / "bin" / exe_name
+    if uv_bin.is_file():
+        return str(uv_bin)
+    return shutil.which("job-filter") or str(uv_bin)
+
+
 def _create_desktop_shortcut(desktop_dir: Path | None = None) -> Path:
     """Creates a double-clickable desktop launcher for Job Filter on macOS, Windows, or Linux."""
     desktop = desktop_dir or _get_default_desktop_dir()
     desktop.mkdir(parents=True, exist_ok=True)
-    exe = shutil.which("job-filter") or str(
-        Path.home() / ".local" / "bin" / ("job-filter.exe" if sys.platform == "win32" else "job-filter")
-    )
+    exe = _resolve_current_executable()
 
     if sys.platform == "darwin":
         shortcut = desktop / "Job Filter.command"

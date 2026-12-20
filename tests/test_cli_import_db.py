@@ -167,6 +167,7 @@ def test_auto_update_installs_and_reexecs_when_newer(monkeypatch):
 
 def test_install_shortcut_macos(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cli.sys, "platform", "darwin")
+    monkeypatch.setattr(cli.Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setattr(cli.shutil, "which", lambda _name: "/Users/test/.local/bin/job-filter")
 
     args = cli.build_parser().parse_args(["install-shortcut", "--dir", str(tmp_path)])
@@ -182,6 +183,7 @@ def test_install_shortcut_macos(tmp_path: Path, monkeypatch):
 
 def test_install_shortcut_windows_fallback_bat(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.Path, "home", classmethod(lambda cls: tmp_path))
     monkeypatch.setattr(cli.shutil, "which", lambda _name: r"C:\Users\test\.local\bin\job-filter.exe")
 
     class FakeProc:
@@ -197,3 +199,15 @@ def test_install_shortcut_windows_fallback_bat(tmp_path: Path, monkeypatch):
     assert shortcut.is_file()
     content = shortcut.read_text(encoding="utf-8")
     assert r'"C:\Users\test\.local\bin\job-filter.exe"' in content
+
+
+def test_resolve_current_executable_prefers_uv_bin_over_stale_path(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.sys, "argv", ["pytest"])
+    monkeypatch.setattr(cli.Path, "home", classmethod(lambda cls: tmp_path))
+    uv_bin = tmp_path / ".local" / "bin" / "job-filter.exe"
+    uv_bin.parent.mkdir(parents=True)
+    uv_bin.write_text("stub", encoding="utf-8")
+    monkeypatch.setattr(cli.shutil, "which", lambda _name: r"C:\OldPython\Scripts\job-filter.exe")
+
+    assert cli._resolve_current_executable() == str(uv_bin)
