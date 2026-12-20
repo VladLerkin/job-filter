@@ -366,9 +366,24 @@ def _cmd_import_db(args: argparse.Namespace) -> int:
     return 0
 
 
+def _get_default_desktop_dir() -> Path:
+    """Returns the user's real Desktop directory (including OneDrive-redirected Desktop on Windows)."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            buf = ctypes.create_unicode_buffer(260)
+            # CSIDL_DESKTOPDIRECTORY = 0x0010
+            if ctypes.windll.shell32.SHGetFolderPathW(0, 0x0010, 0, 0, buf) == 0 and buf.value:  # type: ignore[attr-defined]
+                return Path(buf.value)
+        except Exception:
+            pass
+    return Path.home() / "Desktop"
+
+
 def _create_desktop_shortcut(desktop_dir: Path | None = None) -> Path:
     """Creates a double-clickable desktop launcher for Job Filter on macOS, Windows, or Linux."""
-    desktop = desktop_dir or (Path.home() / "Desktop")
+    desktop = desktop_dir or _get_default_desktop_dir()
     desktop.mkdir(parents=True, exist_ok=True)
     exe = shutil.which("job-filter") or str(
         Path.home() / ".local" / "bin" / ("job-filter.exe" if sys.platform == "win32" else "job-filter")
@@ -517,6 +532,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(errors="replace")
+            except Exception:
+                pass
     parser = build_parser()
     args = parser.parse_args(argv)
     func = getattr(args, "func", _cmd_serve)

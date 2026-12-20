@@ -35,14 +35,50 @@ if ($LASTEXITCODE -ne 0) {
     throw "uv tool install failed with exit code $LASTEXITCODE"
 }
 
-uv tool update-shell 2>$null | Out-Null
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    uv tool update-shell 2>$null | Out-Null
+} catch {
+    # Ignore non-fatal shell PATH update warnings in Windows PowerShell 5.1
+} finally {
+    $ErrorActionPreference = $prevEap
+}
 
 # 3. Create double-clickable Desktop shortcut
 $localBin = Join-Path $HOME ".local\bin\job-filter.exe"
+$jobFilterExe = $null
 if (Test-Path $localBin) {
-    & $localBin install-shortcut
-} elseif (Get-Command job-filter -ErrorAction SilentlyContinue) {
-    job-filter install-shortcut
+    $jobFilterExe = $localBin
+} else {
+    $cmd = Get-Command job-filter -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $jobFilterExe = $cmd.Source
+    }
+}
+
+if ($jobFilterExe) {
+    $desktopDir = [Environment]::GetFolderPath("Desktop")
+    $prevEap = $ErrorActionPreference
+    $prevUtf8 = $env:PYTHONUTF8
+    $ErrorActionPreference = "Continue"
+    $env:PYTHONUTF8 = "1"
+    try {
+        if ($desktopDir) {
+            & $jobFilterExe install-shortcut --dir $desktopDir
+        } else {
+            & $jobFilterExe install-shortcut
+        }
+    } catch {
+        Write-Host "Warning: Could not create Desktop shortcut automatically. Run 'job-filter install-shortcut' manually." -ForegroundColor Yellow
+    } finally {
+        $ErrorActionPreference = $prevEap
+        if ($null -eq $prevUtf8) {
+            Remove-Item Env:PYTHONUTF8 -ErrorAction SilentlyContinue
+        } else {
+            $env:PYTHONUTF8 = $prevUtf8
+        }
+    }
 }
 
 Write-Host ""

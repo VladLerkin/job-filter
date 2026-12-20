@@ -178,3 +178,22 @@ def test_install_shortcut_macos(tmp_path: Path, monkeypatch):
     content = shortcut.read_text(encoding="utf-8")
     assert '"/Users/test/.local/bin/job-filter"' in content
     assert (shortcut.stat().st_mode & 0o111) != 0
+
+
+def test_install_shortcut_windows_fallback_bat(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(cli.sys, "platform", "win32")
+    monkeypatch.setattr(cli.shutil, "which", lambda _name: r"C:\Users\test\.local\bin\job-filter.exe")
+
+    class FakeProc:
+        returncode = 1
+
+    monkeypatch.setattr(cli.subprocess, "run", lambda *_a, **_kw: FakeProc())
+
+    args = cli.build_parser().parse_args(["install-shortcut", "--dir", str(tmp_path)])
+    rc = args.func(args)
+
+    assert rc == 0
+    shortcut = tmp_path / "Job Filter.bat"
+    assert shortcut.is_file()
+    content = shortcut.read_text(encoding="utf-8")
+    assert r'"C:\Users\test\.local\bin\job-filter.exe"' in content
