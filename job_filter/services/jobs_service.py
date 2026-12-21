@@ -1208,6 +1208,49 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
     company_reject_examples: dict[str, list[dict[str, str]]] = {}
     rejected_after_stage_counter: Counter[str] = Counter()
 
+    # Аналитика навыков (LLM resume_fit + детерминированный скорер)
+    enriched_jobs_count = 0
+    llm_skills_jobs = 0
+    scorer_skills_jobs = 0
+    llm_missing_counter: Counter[str] = Counter()
+    llm_matched_counter: Counter[str] = Counter()
+    scorer_missing_counter: Counter[str] = Counter()
+    scorer_matched_counter: Counter[str] = Counter()
+    skill_label_variants: dict[str, Counter[str]] = {}
+
+    def _record_skill_list(
+        items: Any,
+        counter: Counter[str],
+    ) -> bool:
+        if not isinstance(items, list):
+            return False
+        seen: set[str] = set()
+        for raw_item in items:
+            if not isinstance(raw_item, str):
+                continue
+            cleaned = raw_item.strip()
+            if not cleaned:
+                continue
+            key = cleaned.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            counter[key] += 1
+            skill_label_variants.setdefault(key, Counter())[cleaned] += 1
+        return bool(seen)
+
+    def _format_skill_items(counter: Counter[str], total_jobs: int, limit: int = 20) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for key, cnt in counter.most_common(limit):
+            variants = skill_label_variants.get(key)
+            label = variants.most_common(1)[0][0] if variants else key
+            result.append({
+                "skill": label,
+                "count": cnt,
+                "pct": _pct(cnt, total_jobs),
+            })
+        return result
+
     for r in rows:
         u_status = r.get("user_status") or "new"
         score = r.get("score")
@@ -1246,6 +1289,33 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
                 day_bucket["processed"] += 1
                 if is_matched_quality:
                     day_bucket["matched"] += 1
+
+            enrichment_raw = r.get("enrichment_json")
+            if enrichment_raw:
+                try:
+                    enrichment_obj = json.loads(enrichment_raw) if isinstance(enrichment_raw, str) else enrichment_raw
+                except Exception:
+                    enrichment_obj = None
+                if isinstance(enrichment_obj, dict):
+                    enriched_jobs_count += 1
+                    rf = enrichment_obj.get("resume_fit")
+                    if isinstance(rf, dict):
+                        has_llm_m = _record_skill_list(rf.get("matched_required"), llm_matched_counter)
+                        has_llm_miss = _record_skill_list(rf.get("missing_required"), llm_missing_counter)
+                        if has_llm_m or has_llm_miss or rf.get("score") is not None:
+                            llm_skills_jobs += 1
+
+            score_details_raw = r.get("score_details_json")
+            if score_details_raw:
+                try:
+                    sd_obj = json.loads(score_details_raw) if isinstance(score_details_raw, str) else score_details_raw
+                except Exception:
+                    sd_obj = None
+                if isinstance(sd_obj, dict):
+                    has_sc_m = _record_skill_list(sd_obj.get("matched_skills"), scorer_matched_counter)
+                    has_sc_miss = _record_skill_list(sd_obj.get("missing_skills"), scorer_missing_counter)
+                    if has_sc_m or has_sc_miss:
+                        scorer_skills_jobs += 1
 
             if u_status == "applied":
                 pass
@@ -1444,6 +1514,20 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         for st, cnt in rejected_after_stage_counter.most_common()
     ]
 
+    skills_analytics = {
+        "enriched_jobs": enriched_jobs_count,
+        "llm": {
+            "jobs_count": llm_skills_jobs,
+            "missing": _format_skill_items(llm_missing_counter, llm_skills_jobs),
+            "matched": _format_skill_items(llm_matched_counter, llm_skills_jobs),
+        },
+        "scorer": {
+            "jobs_count": scorer_skills_jobs,
+            "missing": _format_skill_items(scorer_missing_counter, scorer_skills_jobs),
+            "matched": _format_skill_items(scorer_matched_counter, scorer_skills_jobs),
+        },
+    }
+
     return {
         "days": days,
         "cutoff_date": cutoff_date,
@@ -1458,5 +1542,6 @@ def get_analytics(conn: sqlite3.Connection, days: int = 0) -> dict:
         "company_reject_reasons": company_reject_reasons,
         "company_reject_summary": company_reject_summary,
         "rejected_after_stages": rejected_after_stages,
+        "skills_analytics": skills_analytics,
     }
 

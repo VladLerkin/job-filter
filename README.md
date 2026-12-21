@@ -74,7 +74,7 @@ User data (`jobs.db` and optional `.env`) is stored outside the installed packag
 
 - **Python**: `3.11` or newer.
 - **Node.js**: `18` or newer (`npm`) — required to build the React frontend (`frontend/dist`).
-- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
+- **Antigravity CLI (`agy`)**: Used for LLM processing (supports `gemini-helium-low`, `gemini-4-hydrogen-low`, `gemini-4-neon-low`, `claude-sonnet-5-5-low`, etc.). Run `agy models` to view available models.
 - **SQLite3**: Built into Python standard library.
 
 ### Local Installation

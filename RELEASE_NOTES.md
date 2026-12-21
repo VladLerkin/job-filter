@@ -1,5 +1,26 @@
 # Release Notes
 
+## v2.7.0
+**Release Date:** December 21, 2026
+
+### Features & Architecture
+- **Skills Gap & Match Analytics (`job_filter/services/jobs_service.py`, `tests/test_api_endpoints.py`):**
+  - Extended `GET /api/jobs/analytics` with `skills_analytics`, aggregating top-20 missing and matched skills across the selected period from both LLM resume-fit (`enrichment_json.resume_fit`) and deterministic skill-matrix scoring (`score_details_json`).
+- **Default LLM Model & Search Queries (`job_filter/config.py`, `.env.example`, `README.md`, `docs/design.md`):**
+  - Switched the default `agy` CLI model from `gemini-4-hydrogen-low` to `gemini-helium-low` (`Gemini Helium (Low)`).
+  - Streamlined default search queries (`DEFAULT_SEARCH_TERMS`) by removing long `NOT` chains and seniority filters for faster, more reliable LinkedIn search execution: `("AI Engineer" OR "Agentic" OR "AI Agent")` and `(Java OR Kotlin OR Python OR Go OR Rust) ("Backend Engineer" OR "Software Engineer")`.
+
+### UI & Usability
+- **Skills Analytics Panel (`frontend/src/components/AnalyticsView.tsx`, `frontend/src/api/types.ts`, `frontend/src/i18n/ru.ts`, `frontend/src/i18n/en.ts`):**
+  - Added a dedicated two-column **Skills: Matched & Missing** panel to the Analytics tab with an **LLM (Resume Fit)** / **Scorer (Skill Matrix)** toggle, frequency progress bars, percentages, and Show all / Show less controls (localized in RU and EN).
+- **Landing Site & Branding (`docs/`, `frontend/`):**
+  - Added the GitHub Pages landing site with updated Indigo Vibrant Signal/Score icon across the landing page and web UI, kept the Copy button always visible beside scrollable install commands, and updated Terminal/PowerShell install instructions.
+
+### Bug Fixes & Maintenance
+- Fixed Windows PowerShell 5.1 installer error and Desktop shortcut creation (preferring the installed `~/.local/bin/job-filter` binary).
+- Fixed sidebar icon loading and static file serving from the `/v2/` dist root.
+- Added GNU AGPL v3.0 license (`LICENSE`).
+
 ## v2.6.2
 **Release Date:** December 19, 2026
 

@@ -61,7 +61,7 @@ _load_env_file(DATA_DIR / ".env")
 if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
     _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.6.2"
+APP_VERSION = "2.7.0"
 GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
 
@@ -73,7 +73,7 @@ FRONTEND_DIST_DIR = (
 
 # --- LLM (agy CLI) ---
 AGY_BIN = os.getenv("AGY_BIN") or shutil.which("agy") or str(Path.home() / ".local" / "bin" / "agy")
-DEFAULT_MODEL = os.getenv("JOB_FILTER_MODEL", "gemini-4-hydrogen-low")
+DEFAULT_MODEL = os.getenv("JOB_FILTER_MODEL", "gemini-helium-low")
 JOB_ENRICH_TIMEOUT_SEC = 90
 CV_ANALYZE_TIMEOUT_SEC = 120
 LLM_ENRICH_WORKERS = max(1, int(os.getenv("JOB_FILTER_LLM_WORKERS", "2")))
@@ -133,7 +133,7 @@ EXCLUDED_SENIORITIES = frozenset({"internship", "entry level"})
 EXCLUDED_INDUSTRIES = frozenset({"staffing and recruiting"})
 
 DEFAULT_SEARCH_TERMS = (
-    '("Agentic" OR "AI Agent") (Python OR Java OR Kotlin OR LLM) NOT (Intern OR Junior OR ".NET" OR "C#" OR "m/w/d")',
-    '("Java" OR "Kotlin" OR "Python") ("Senior" OR "Staff" OR "Lead") Engineer NOT (Intern OR Junior OR ".NET" OR "C#" OR PHP OR "m/w/d")',
+    '("AI Engineer" OR "Agentic" OR "AI Agent")',
+    '(Java OR Kotlin OR Python OR Go OR Rust) ("Backend Engineer" OR "Software Engineer")',
 )
 

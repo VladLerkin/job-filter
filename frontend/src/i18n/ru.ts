@@ -414,6 +414,15 @@ export const ru = {
   'analytics.reasons.tab.auto': 'Авто',
   'analytics.reasons.tab.user': 'Мои',
   'analytics.reasons.empty': 'Нет записей',
+  'analytics.skills.title': 'Навыки: чего хватает и чего не хватает',
+  'analytics.skills.subtitle': 'На основе {count} проанализированных вакансий за выбранный период',
+  'analytics.skills.mode.llm': 'LLM (по резюме)',
+  'analytics.skills.mode.scorer': 'Скорер (матрица)',
+  'analytics.skills.missingTitle': 'Чаще всего не хватает',
+  'analytics.skills.matchedTitle': 'Чаще всего совпадает',
+  'analytics.skills.empty': 'Пока нет проанализированных вакансий за выбранный период',
+  'analytics.skills.showAll': 'Показать все ({count})',
+  'analytics.skills.showLess': 'Свернуть',
 
   // ProfileView
   'profile.title': 'Профиль кандидата и CV',

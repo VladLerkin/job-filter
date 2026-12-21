@@ -954,7 +954,7 @@ export function SearchPipelineView({
                         rows={4}
                         value={searchTerms}
                         onChange={(e) => setSearchTerms(e.target.value)}
-                        placeholder='("Agentic" OR "AI Agent") (Python OR Java)...'
+                        placeholder='("AI Engineer" OR "Agentic" OR "AI Agent"), (Java OR Kotlin OR Python)...'
                         className="w-full px-3 py-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 font-mono leading-relaxed focus:outline-none focus:border-indigo-500"
                       />
                     </div>

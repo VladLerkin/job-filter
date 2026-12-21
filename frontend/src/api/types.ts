@@ -310,6 +310,19 @@ export interface AnalyticsResponse {
     generic_pct: number
   }
   rejected_after_stages?: Array<{ stage: string; count: number; pct: number }>
+  skills_analytics?: {
+    enriched_jobs: number
+    llm: {
+      jobs_count: number
+      missing: Array<{ skill: string; count: number; pct: number }>
+      matched: Array<{ skill: string; count: number; pct: number }>
+    }
+    scorer: {
+      jobs_count: number
+      missing: Array<{ skill: string; count: number; pct: number }>
+      matched: Array<{ skill: string; count: number; pct: number }>
+    }
+  }
 }
 
 export interface GeoPreferences {

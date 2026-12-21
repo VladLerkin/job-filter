@@ -48,6 +48,8 @@ export function AnalyticsView() {
   const [days, setDays] = useState(0)
   const [timelineMode, setTimelineMode] = useState<'applied' | 'processed'>('applied')
   const [reasonTab, setReasonTab] = useState<'company' | 'auto' | 'user'>('company')
+  const [skillsMode, setSkillsMode] = useState<'llm' | 'scorer'>('llm')
+  const [showAllSkills, setShowAllSkills] = useState(false)
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['analytics', days],
@@ -111,6 +113,22 @@ export function AnalyticsView() {
     if (reasonTab === 'auto') return data.auto_reject_reasons || []
     return data.user_reject_reasons || []
   }, [data, reasonTab])
+
+  const skillsBucket = useMemo(() => {
+    const sa = data?.skills_analytics
+    if (!sa) return { jobs_count: 0, missing: [], matched: [] }
+    return skillsMode === 'llm' ? sa.llm : sa.scorer
+  }, [data, skillsMode])
+
+  const skillDisplayLimit = showAllSkills ? 20 : 10
+  const missingSkillsList = skillsBucket.missing.slice(0, skillDisplayLimit)
+  const matchedSkillsList = skillsBucket.matched.slice(0, skillDisplayLimit)
+  const hasMoreSkills =
+    skillsBucket.missing.length > 10 || skillsBucket.matched.length > 10
+  const maxSkillsTotal = Math.max(
+    skillsBucket.missing.length,
+    skillsBucket.matched.length
+  )
 
   return (
     <div className="flex-1 overflow-y-auto bg-zinc-950 p-6 space-y-6">
@@ -483,6 +501,137 @@ export function AnalyticsView() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Skills Analytics: Missing & Matched */}
+          <div className="p-5 rounded-xl bg-zinc-900/40 border border-zinc-800/80 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xs font-semibold text-zinc-200 uppercase tracking-wider">
+                  {t('analytics.skills.title')}
+                </h2>
+                <p className="text-[11px] text-zinc-500 mt-0.5">
+                  {t('analytics.skills.subtitle', { count: skillsBucket.jobs_count })}
+                </p>
+              </div>
+              <div className="inline-flex p-0.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs">
+                <button
+                  onClick={() => setSkillsMode('llm')}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md cursor-pointer transition',
+                    skillsMode === 'llm'
+                      ? 'bg-zinc-800 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  )}
+                >
+                  {t('analytics.skills.mode.llm')}
+                </button>
+                <button
+                  onClick={() => setSkillsMode('scorer')}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md cursor-pointer transition',
+                    skillsMode === 'scorer'
+                      ? 'bg-zinc-800 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  )}
+                >
+                  {t('analytics.skills.mode.scorer')}
+                </button>
+              </div>
+            </div>
+
+            {skillsBucket.missing.length === 0 && skillsBucket.matched.length === 0 ? (
+              <div className="py-8 text-center text-xs text-zinc-500">
+                {t('analytics.skills.empty')}
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                  {/* Missing Skills */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-rose-400/90">
+                      <span>{t('analytics.skills.missingTitle')}</span>
+                      <span className="font-mono text-zinc-500">{skillsBucket.missing.length}</span>
+                    </div>
+                    {missingSkillsList.length === 0 ? (
+                      <div className="py-4 text-xs text-zinc-500">{t('analytics.reasons.empty')}</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {missingSkillsList.map((item) => {
+                          const maxCnt = Math.max(1, missingSkillsList[0]?.count || 1)
+                          const barWidth = Math.max(4, Math.round((item.count / maxCnt) * 100))
+                          return (
+                            <div key={item.skill} className="space-y-1">
+                              <div className="flex items-center justify-between text-xs gap-2">
+                                <span className="text-zinc-200 truncate">{item.skill}</span>
+                                <span className="font-mono text-zinc-400 shrink-0">
+                                  <strong className="text-rose-300">{item.count}</strong>{' '}
+                                  <span className="text-[11px] text-zinc-500">({item.pct}%)</span>
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-rose-500/75 transition-all"
+                                  style={{ width: `${barWidth}%` }}
+                                />
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Matched Skills */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-wider text-emerald-400/90">
+                      <span>{t('analytics.skills.matchedTitle')}</span>
+                      <span className="font-mono text-zinc-500">{skillsBucket.matched.length}</span>
+                    </div>
+                    {matchedSkillsList.length === 0 ? (
+                      <div className="py-4 text-xs text-zinc-500">{t('analytics.reasons.empty')}</div>
+                    ) : (
+                      <div className="space-y-2">
+                        {matchedSkillsList.map((item) => {
+                          const maxCnt = Math.max(1, matchedSkillsList[0]?.count || 1)
+                          const barWidth = Math.max(4, Math.round((item.count / maxCnt) * 100))
+                          return (
+                            <div key={item.skill} className="space-y-1">
+                              <div className="flex items-center justify-between text-xs gap-2">
+                                <span className="text-zinc-200 truncate">{item.skill}</span>
+                                <span className="font-mono text-zinc-400 shrink-0">
+                                  <strong className="text-emerald-300">{item.count}</strong>{' '}
+                                  <span className="text-[11px] text-zinc-500">({item.pct}%)</span>
+                                </span>
+                              </div>
+                              <div className="h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                                <div
+                                  className="h-full rounded-full bg-emerald-500/75 transition-all"
+                                  style={{ width: `${barWidth}%` }}
+                                />
+                              </div>
+                            </div>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {hasMoreSkills && (
+                  <div className="pt-1 flex justify-center">
+                    <button
+                      onClick={() => setShowAllSkills((v) => !v)}
+                      className="px-3 py-1 rounded-md text-xs text-zinc-400 hover:text-zinc-100 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 cursor-pointer transition"
+                    >
+                      {showAllSkills
+                        ? t('analytics.skills.showLess')
+                        : t('analytics.skills.showAll', { count: maxSkillsTotal })}
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </>
       )}

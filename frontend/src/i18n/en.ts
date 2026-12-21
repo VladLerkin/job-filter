@@ -416,6 +416,15 @@ export const en: Record<TranslationKey, string> = {
   'analytics.reasons.tab.auto': 'Auto',
   'analytics.reasons.tab.user': 'Mine',
   'analytics.reasons.empty': 'No records',
+  'analytics.skills.title': 'Skills: Matched & Missing',
+  'analytics.skills.subtitle': 'Based on {count} analyzed jobs in the selected period',
+  'analytics.skills.mode.llm': 'LLM (Resume Fit)',
+  'analytics.skills.mode.scorer': 'Scorer (Skill Matrix)',
+  'analytics.skills.missingTitle': 'Most Frequently Missing',
+  'analytics.skills.matchedTitle': 'Most Frequently Matched',
+  'analytics.skills.empty': 'No analyzed jobs in the selected period yet',
+  'analytics.skills.showAll': 'Show all ({count})',
+  'analytics.skills.showLess': 'Show less',
 
   // ProfileView
   'profile.title': 'Candidate Profile & CV',

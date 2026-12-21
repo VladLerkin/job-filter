@@ -829,6 +829,96 @@ def test_jobs_analytics_endpoint(client):
     assert len(d7["timeline"]) == 7
 
 
+def test_analytics_skills_breakdown(client):
+    import json
+    from datetime import datetime, timedelta, timezone
+    from job_filter.db.connection import connect
+    from job_filter.repositories import jobs_repo
+
+    now = datetime.now(timezone.utc)
+    recent_iso = now.isoformat()
+    old_iso = (now - timedelta(days=40)).isoformat()
+
+    conn = connect()
+    try:
+        jobs_repo.replace_job(conn, {
+            "job_id": "sk_1",
+            "title": "Senior AI Engineer",
+            "company": "Alpha",
+            "matched": 1,
+            "score": 82,
+            "processed_at": recent_iso,
+            "enrichment_json": json.dumps({
+                "resume_fit": {
+                    "score": 80,
+                    "matched_required": ["Python", "LangGraph", "python"],
+                    "missing_required": ["React", "Azure"],
+                }
+            }),
+            "score_details_json": json.dumps({
+                "matched_skills": ["python", "langgraph"],
+                "missing_skills": ["react", "azure", "ci/cd"],
+            }),
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "sk_2",
+            "title": "Backend Engineer",
+            "company": "Beta",
+            "matched": 1,
+            "score": 74,
+            "processed_at": recent_iso,
+            "enrichment_json": json.dumps({
+                "resume_fit": {
+                    "score": 70,
+                    "matched_required": ["Python", "Java"],
+                    "missing_required": ["React", "Go"],
+                }
+            }),
+            "score_details_json": json.dumps({
+                "matched_skills": ["python", "java"],
+                "missing_skills": ["react", "go"],
+            }),
+        })
+        jobs_repo.replace_job(conn, {
+            "job_id": "sk_old",
+            "title": "Old Role",
+            "company": "Gamma",
+            "matched": 1,
+            "score": 65,
+            "processed_at": old_iso,
+            "enrichment_json": json.dumps({
+                "resume_fit": {
+                    "score": 65,
+                    "matched_required": ["Java"],
+                    "missing_required": ["Terraform"],
+                }
+            }),
+            "score_details_json": json.dumps({
+                "matched_skills": ["java"],
+                "missing_skills": ["terraform"],
+            }),
+        })
+        conn.commit()
+    finally:
+        conn.close()
+
+    res_all = client.get("/api/jobs/analytics?days=0")
+    assert res_all.status_code == 200
+    sa = res_all.json()["skills_analytics"]
+    assert sa["enriched_jobs"] == 3
+    assert sa["llm"]["jobs_count"] == 3
+    assert sa["llm"]["missing"][0] == {"skill": "React", "count": 2, "pct": 66.7}
+    assert sa["llm"]["matched"][0] == {"skill": "Python", "count": 2, "pct": 66.7}
+    assert sa["scorer"]["jobs_count"] == 3
+    assert any(x["skill"] == "ci/cd" and x["count"] == 1 for x in sa["scorer"]["missing"])
+
+    res_7d = client.get("/api/jobs/analytics?days=7")
+    assert res_7d.status_code == 200
+    sa7 = res_7d.json()["skills_analytics"]
+    assert sa7["enriched_jobs"] == 2
+    assert all(x["skill"] != "Terraform" for x in sa7["llm"]["missing"])
+
+
 def test_analytics_rejection_reasons_grouping(client):
     from datetime import datetime, timezone
     from job_filter.db.connection import connect
