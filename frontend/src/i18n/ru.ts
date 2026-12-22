@@ -479,6 +479,7 @@ export const ru = {
   'skills.subtitle': 'Баллы = min(опыт × множитель, потолок категории) или задаются вручную',
   'skills.addCategory': 'Категория',
   'skills.addSkill': 'Навык',
+  'skills.recalcPoints': 'Пересчитать баллы',
   'skills.rescoreJobs': 'Пересчитать вакансии',
   'skills.loading': 'Загрузка матрицы...',
   'skills.addSkillInline': '+ Навык',
@@ -492,6 +493,7 @@ export const ru = {
   'skills.toast.categoryDeleted': 'Категория удалена',
   'skills.toast.skillSaved': 'Навык сохранён',
   'skills.toast.skillDeleted': 'Навык удалён',
+  'skills.toast.recalculated': 'Пересчитано навыков: {count}',
   'skills.toast.reset': 'Матрица навыков сброшена',
   'skills.confirm.deleteCategory': 'Удалить категорию «{id}»?',
   'skills.confirm.deleteSkill': 'Удалить навык «{id}»?',
@@ -509,6 +511,7 @@ export const ru = {
   'skills.skillModal.years': 'Опыт (лет)',
   'skills.skillModal.points': 'Баллы',
   'skills.skillModal.primary': 'Основной навык (Primary)',
+  'skills.primaryTooltip': 'Основной навык (Primary) — защищает вакансию от штрафа Alien Stack',
   'skills.skillModal.aliases': 'Синонимы (через запятую)',
 
   // BlacklistView

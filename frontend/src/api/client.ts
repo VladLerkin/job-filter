@@ -264,6 +264,12 @@ export const api = {
       method: 'DELETE',
     }),
 
+  recalculateSkillPoints: () =>
+    request<{ status: string; updated_count: number }>(
+      '/api/skills/recalculate-points',
+      { method: 'POST' }
+    ),
+
   resetSkillsDefaults: () =>
     request('/api/skills/reset-defaults', { method: 'POST' }),
 

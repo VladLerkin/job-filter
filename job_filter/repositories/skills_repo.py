@@ -5,6 +5,7 @@ import sqlite3
 
 def _row_to_skill(row: sqlite3.Row) -> dict:
     s = dict(row)
+    s["is_primary"] = bool(s.get("is_primary"))
     try:
         s["aliases"] = json.loads(s["aliases_json"]) if s.get("aliases_json") else []
     except Exception:

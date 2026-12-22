@@ -481,6 +481,7 @@ export const en: Record<TranslationKey, string> = {
   'skills.subtitle': 'Points = min(years × multiplier, category cap) or set manually',
   'skills.addCategory': 'Category',
   'skills.addSkill': 'Skill',
+  'skills.recalcPoints': 'Recalc Points',
   'skills.rescoreJobs': 'Rescore Jobs',
   'skills.loading': 'Loading matrix...',
   'skills.addSkillInline': '+ Skill',
@@ -494,6 +495,7 @@ export const en: Record<TranslationKey, string> = {
   'skills.toast.categoryDeleted': 'Category deleted',
   'skills.toast.skillSaved': 'Skill saved',
   'skills.toast.skillDeleted': 'Skill deleted',
+  'skills.toast.recalculated': 'Recalculated skills: {count}',
   'skills.toast.reset': 'Skills matrix reset to defaults',
   'skills.confirm.deleteCategory': 'Delete category “{id}”?',
   'skills.confirm.deleteSkill': 'Delete skill “{id}”?',
@@ -511,6 +513,7 @@ export const en: Record<TranslationKey, string> = {
   'skills.skillModal.years': 'Experience (yrs)',
   'skills.skillModal.points': 'Points',
   'skills.skillModal.primary': 'Primary Skill',
+  'skills.primaryTooltip': 'Primary skill — protects matching jobs from the Alien Stack penalty',
   'skills.skillModal.aliases': 'Aliases (comma-separated)',
 
   // BlacklistView

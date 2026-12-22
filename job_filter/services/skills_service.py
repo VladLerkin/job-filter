@@ -103,6 +103,28 @@ def delete_skill(conn: sqlite3.Connection, skill_id: str) -> str:
     return sid
 
 
+def recalculate_all_points(conn: sqlite3.Connection) -> int:
+    """Пересчитывает weight_points всех навыков по формуле их категории (years × multiplier, cap max_points)."""
+    cats = {
+        r["category_id"]: (float(r["multiplier"]), int(r["max_points"]))
+        for r in conn.execute("SELECT category_id, multiplier, max_points FROM skill_categories").fetchall()
+    }
+    rows = conn.execute("SELECT skill_id, category_id, years_experience, weight_points FROM candidate_skills").fetchall()
+    updated = 0
+    for r in rows:
+        cat = cats.get(r["category_id"])
+        if cat:
+            new_pts = calculate_skill_points(float(r["years_experience"]), cat[0], cat[1])
+        else:
+            new_pts = int(round(float(r["years_experience"]) * 2))
+        if new_pts != int(r["weight_points"]):
+            conn.execute("UPDATE candidate_skills SET weight_points = ? WHERE skill_id = ?", (new_pts, r["skill_id"]))
+            updated += 1
+    conn.commit()
+    invalidate_matrix_cache()
+    return updated
+
+
 def reset_to_defaults(conn: sqlite3.Connection) -> dict:
     defaults = default_skill_matrix()
     for c in defaults["categories"]:

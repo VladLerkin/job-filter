@@ -64,6 +64,12 @@ def remove_candidate_skill(
     return {"status": "ok", "deleted_skill_id": deleted_id}
 
 
+@router.post("/recalculate-points")
+def recalculate_skill_points(conn: sqlite3.Connection = Depends(get_db)):
+    updated = skills_service.recalculate_all_points(conn)
+    return {"status": "ok", "updated_count": updated}
+
+
 @router.post("/reset-defaults")
 def reset_skills_defaults(conn: sqlite3.Connection = Depends(get_db)):
     res = skills_service.reset_to_defaults(conn)

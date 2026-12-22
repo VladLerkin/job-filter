@@ -79,6 +79,34 @@ def test_skills_matrix_endpoint(client):
     data = res.json()
     assert "categories" in data
     assert "skills" in data
+    assert len(data["skills"]) > 0
+    assert all(isinstance(s["is_primary"], bool) for s in data["skills"])
+
+
+def test_skills_recalculate_points_endpoint(client):
+    # Создаём навык со сбитым weight_points=0 при опыте 4 года в core_backend (multiplier=2, cap=20 -> 8)
+    save_res = client.post(
+        "/api/skills/item",
+        json={
+            "skill_id": "recalc_test_skill",
+            "category_id": "core_backend",
+            "name": "RecalcTest",
+            "years_experience": 4.0,
+            "weight_points": 0,
+            "is_primary": False,
+            "aliases": ["recalctest"],
+        },
+    )
+    assert save_res.status_code == 200
+    assert save_res.json()["weight_points"] == 0
+
+    recalc_res = client.post("/api/skills/recalculate-points")
+    assert recalc_res.status_code == 200
+    assert recalc_res.json()["updated_count"] >= 1
+
+    matrix = client.get("/api/skills/matrix").json()
+    sk = next(s for s in matrix["skills"] if s["skill_id"] == "recalc_test_skill")
+    assert sk["weight_points"] == 8
 
 
 def test_jobs_list_granular_tabs(client):

@@ -78,5 +78,8 @@ def default_skill_matrix() -> dict:
     """Возвращает копию дефолтной матрицы в формате API (/api/skills/matrix)."""
     return {
         "categories": [dict(c) for c in DEFAULT_SKILL_CATEGORIES],
-        "skills": [{**s, "aliases": list(s["aliases"])} for s in DEFAULT_CANDIDATE_SKILLS],
+        "skills": [
+            {**s, "is_primary": bool(s.get("is_primary", 0)), "aliases": list(s["aliases"])}
+            for s in DEFAULT_CANDIDATE_SKILLS
+        ],
     }

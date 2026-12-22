@@ -1,5 +1,25 @@
 # Release Notes
 
+## v2.7.2
+**Release Date:** December 23, 2026
+
+### UI & Usability
+- **Skills Matrix Point Recalculation & Primary Tooltip (`frontend/src/components/SkillsView.tsx`, `frontend/src/api/client.ts`, `frontend/src/i18n/ru.ts`, `frontend/src/i18n/en.ts`):**
+  - Added a **Recalc Points** ("Пересчитать баллы") button to recalculate `weight_points` for all skills using each category's formula (`years × multiplier`, capped at `max_points`).
+  - Automatically recalculated `weight_points` in the Skill modal whenever the selected category or years of experience changes (as well as when creating a new skill).
+  - Normalized `is_primary` rendering with `Boolean(...)` and added a tooltip explaining Primary skills (protection from the Alien Stack penalty).
+
+### Features & Architecture
+- **Bulk Skill Points Recalculation Endpoint (`job_filter/api/routers/skills.py`, `job_filter/services/skills_service.py`, `job_filter/repositories/skills_repo.py`, `job_filter/db/seed_data.py`, `tests/test_api_endpoints.py`):**
+  - Added `POST /api/skills/recalculate-points` (`recalculate_all_points`) to recalculate stored skill weights across all categories and invalidate the matrix cache.
+  - Normalized `is_primary` to a strict `bool` in `_row_to_skill` and `default_skill_matrix`, with API tests covering both `is_primary` typing and point recalculation.
+
+### Bug Fixes & Maintenance
+- **Python Dependencies (`requirements.txt`):**
+  - Updated `fastapi` (`0.168.3` -> `0.168.4`).
+- **Frontend Dependencies (`frontend/package-lock.json`):**
+  - Updated `@vitejs/plugin-react` (`6.3.1` -> `6.4.0`), `lucide-react` (`1.94.0` -> `1.95.0`), and `vite` (`8.4.4` -> `8.4.5`).
+
 ## v2.7.1
 **Release Date:** December 22, 2026
 

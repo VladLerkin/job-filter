@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  Calculator,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,6 +18,12 @@ interface SkillsViewProps {
   onRescore: () => void
   rescoring: boolean
   onToast: (msg: string) => void
+}
+
+function calcSkillPoints(years: number, cat?: SkillCategory): number {
+  if (!cat) return Math.round(years * 2)
+  if (cat.multiplier < 0 || cat.max_points < 0) return Math.round(cat.max_points)
+  return Math.min(Math.round(years * cat.multiplier), cat.max_points)
 }
 
 export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
@@ -102,6 +109,16 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
     }
   }
 
+  const handleRecalcPoints = async () => {
+    try {
+      const res = await api.recalculateSkillPoints()
+      qc.invalidateQueries({ queryKey: ['skills-matrix'] })
+      onToast(t('skills.toast.recalculated', { count: res.updated_count }))
+    } catch (err) {
+      onToast(t('common.error', { error: err instanceof Error ? err.message : String(err) }))
+    }
+  }
+
   const handleResetDefaults = async () => {
     if (!confirm(t('skills.confirm.reset'))) return
     try {
@@ -142,23 +159,30 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
             <Plus className="w-3.5 h-3.5" /> {t('skills.addCategory')}
           </button>
           <button
-            onClick={() =>
+            onClick={() => {
+              const firstCat = categories[0]
               setSkillModal({
                 skill: {
                   skill_id: '',
-                  category_id: categories[0]?.category_id || '',
+                  category_id: firstCat?.category_id || '',
                   name: '',
                   years_experience: 2,
-                  weight_points: 10,
+                  weight_points: calcSkillPoints(2, firstCat),
                   is_primary: false,
                   aliases: [],
                 },
                 aliasesText: '',
               })
-            }
+            }}
             className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> {t('skills.addSkill')}
+          </button>
+          <button
+            onClick={handleRecalcPoints}
+            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Calculator className="w-3.5 h-3.5" /> {t('skills.recalcPoints')}
           </button>
           <button
             onClick={handleResetDefaults}
@@ -204,7 +228,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                             category_id: cat.category_id,
                             name: '',
                             years_experience: 2,
-                            weight_points: Math.min(cat.max_points, Math.round(2 * cat.multiplier)),
+                            weight_points: calcSkillPoints(2, cat),
                             is_primary: false,
                             aliases: [],
                           },
@@ -247,8 +271,13 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                       {items.map((sk) => (
                         <tr key={sk.skill_id} className="hover:bg-zinc-900/50">
                           <td className="py-2 px-4 font-medium text-zinc-200 flex items-center gap-1.5">
-                            {sk.is_primary && (
-                              <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 shrink-0" />
+                            {Boolean(sk.is_primary) && (
+                              <span
+                                title={t('skills.primaryTooltip')}
+                                className="inline-flex shrink-0"
+                              >
+                                <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
+                              </span>
                             )}
                             <span>{sk.name}</span>
                           </td>
@@ -417,12 +446,21 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                 <label className="text-xs text-zinc-400">{t('skills.skillModal.category')}</label>
                 <select
                   value={skillModal.skill.category_id}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const nextCatId = e.target.value
+                    const nextCat = categories.find((c) => c.category_id === nextCatId)
                     setSkillModal({
                       ...skillModal,
-                      skill: { ...skillModal.skill, category_id: e.target.value },
+                      skill: {
+                        ...skillModal.skill,
+                        category_id: nextCatId,
+                        weight_points: calcSkillPoints(
+                          skillModal.skill.years_experience,
+                          nextCat,
+                        ),
+                      },
                     })
-                  }
+                  }}
                   className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
                 >
                   {categories.map((c) => (
@@ -472,15 +510,20 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
                     step="0.5"
                     min="0"
                     value={skillModal.skill.years_experience}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextYears = Number(e.target.value)
+                      const currentCat = categories.find(
+                        (c) => c.category_id === skillModal.skill.category_id,
+                      )
                       setSkillModal({
                         ...skillModal,
                         skill: {
                           ...skillModal.skill,
-                          years_experience: Number(e.target.value),
+                          years_experience: nextYears,
+                          weight_points: calcSkillPoints(nextYears, currentCat),
                         },
                       })
-                    }
+                    }}
                     className="w-full px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-100"
                   />
                 </div>
@@ -505,7 +548,7 @@ export function SkillsView({ onRescore, rescoring, onToast }: SkillsViewProps) {
               <label className="inline-flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={skillModal.skill.is_primary}
+                  checked={Boolean(skillModal.skill.is_primary)}
                   onChange={(e) =>
                     setSkillModal({
                       ...skillModal,
