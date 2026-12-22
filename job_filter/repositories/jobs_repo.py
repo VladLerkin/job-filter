@@ -224,7 +224,12 @@ def _infer_rejected_after_stage(
     if prev_stage and prev_stage not in ("rejected_by_company", "no_response"):
         return prev_stage
 
-    # 3. Если в плане есть пройденные этапы — берём последний пройденный
+    # 3. Если в плане есть этап в ожидании ответа — отказ пришёл именно после него
+    awaiting_steps = [s for s in plan if s.get("status") == "awaiting_feedback" and s.get("stage")]
+    if awaiting_steps:
+        return str(awaiting_steps[-1]["stage"])
+
+    # 4. Если в плане есть пройденные этапы — берём последний пройденный
     passed_steps = [s for s in plan if s.get("status") == "passed" and s.get("stage")]
     if passed_steps:
         return str(passed_steps[-1]["stage"])

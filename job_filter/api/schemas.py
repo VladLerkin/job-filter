@@ -44,7 +44,7 @@ ApplicationStageLiteral = Literal[
 class InterviewPlanStep(BaseModel):
     stage: str = "custom"
     title: str = ""
-    status: Literal["planned", "scheduled", "passed", "failed", "skipped"] = "planned"
+    status: Literal["planned", "scheduled", "awaiting_feedback", "passed", "failed", "skipped"] = "planned"
     date: str | None = None
     follow_up_date: str | None = None
     contact: str | None = None

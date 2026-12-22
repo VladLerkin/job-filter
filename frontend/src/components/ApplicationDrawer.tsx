@@ -110,7 +110,9 @@ export function ApplicationDrawer({
   if (!job) return null
 
   const addPlanStep = (stepStage: string, title: string) => {
-    const hasActive = plan.some((s) => s.status === 'scheduled')
+    const hasActive = plan.some(
+      (s) => s.status === 'scheduled' || s.status === 'awaiting_feedback'
+    )
     setPlan((prev) => [
       ...prev,
       {
@@ -135,7 +137,7 @@ export function ApplicationDrawer({
             setStage(nextStage)
           }
         }
-      } else if (patch.status === 'scheduled') {
+      } else if (patch.status === 'scheduled' || patch.status === 'awaiting_feedback') {
         const curStage = next[idx].stage as ApplicationStage
         if (APPLICATION_STAGES.some((st) => st.id === curStage)) {
           setStage(curStage)
@@ -431,10 +433,18 @@ export function ApplicationDrawer({
                           status: e.target.value as InterviewPlanStep['status'],
                         })
                       }
-                      className="px-2 py-1 rounded bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
+                      className={cn(
+                        'px-2 py-1 rounded bg-zinc-900 border text-xs focus:outline-none',
+                        step.status === 'awaiting_feedback'
+                          ? 'border-amber-500/40 text-amber-200'
+                          : 'border-zinc-800 text-zinc-200'
+                      )}
                     >
                       <option value="planned">{t('plan.status.planned')}</option>
                       <option value="scheduled">{t('plan.status.scheduled')}</option>
+                      <option value="awaiting_feedback">
+                        {t('plan.status.awaiting_feedback')}
+                      </option>
                       <option value="passed">{t('plan.status.passed')}</option>
                       <option value="failed">{t('plan.status.failed')}</option>
                       <option value="skipped">{t('plan.status.skipped')}</option>

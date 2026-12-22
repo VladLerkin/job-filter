@@ -1,5 +1,17 @@
 # Release Notes
 
+## v2.7.1
+**Release Date:** December 22, 2026
+
+### UI & Usability
+- **Interview Plan "Done (awaiting reply)" Status (`frontend/src/components/InterviewsView.tsx`, `frontend/src/components/ApplicationDrawer.tsx`, `frontend/src/api/types.ts`, `frontend/src/i18n/ru.ts`, `frontend/src/i18n/en.ts`):**
+  - Added an intermediate `awaiting_feedback` status ("Выполнено (жду ответ)" / "Done (awaiting reply)") for interview plan steps so submitted forms, AI interviews, test tasks, and completed calls can be tracked while waiting for a company response without prematurely marking the step as passed or auto-scheduling the next step.
+  - Added an amber highlight on the status selector and a compact `жду ответ` / `awaiting reply` badge on interview cards in the Interviews list.
+
+### Features & Architecture
+- **Backend Schema & Rejection Stage Inference (`job_filter/api/schemas.py`, `job_filter/repositories/jobs_repo.py`, `tests/test_api_endpoints.py`):**
+  - Added `awaiting_feedback` to `InterviewPlanStep.status` and updated `_infer_rejected_after_stage` to attribute company rejections to the step currently awaiting feedback.
+
 ## v2.7.0
 **Release Date:** December 21, 2026
 

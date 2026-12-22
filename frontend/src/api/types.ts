@@ -32,7 +32,7 @@ export interface JobScoreDetails {
 export interface InterviewPlanStep {
   stage: string
   title: string
-  status: 'planned' | 'scheduled' | 'passed' | 'failed' | 'skipped'
+  status: 'planned' | 'scheduled' | 'awaiting_feedback' | 'passed' | 'failed' | 'skipped'
   date?: string | null
   follow_up_date?: string | null
   contact?: string | null

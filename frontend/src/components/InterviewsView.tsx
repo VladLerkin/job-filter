@@ -183,7 +183,9 @@ export function InterviewsView({
   const addPlanStep = (stepStage: string, title: string) => {
     setDirty(true)
     setPlan((prev) => {
-      const hasScheduled = prev.some((s) => s.status === 'scheduled')
+      const hasScheduled = prev.some(
+        (s) => s.status === 'scheduled' || s.status === 'awaiting_feedback'
+      )
       return [
         ...prev,
         {
@@ -210,7 +212,7 @@ export function InterviewsView({
             setStage(nextStage)
           }
         }
-      } else if (patch.status === 'scheduled') {
+      } else if (patch.status === 'scheduled' || patch.status === 'awaiting_feedback') {
         const curStage = next[idx].stage as ApplicationStage
         if (APPLICATION_STAGES.some((st) => st.id === curStage)) {
           setStage(curStage)
@@ -338,6 +340,7 @@ export function InterviewsView({
               const badge = STAGE_BADGE[job.application_stage || '']
               const steps = job.interview_plan || []
               const passed = steps.filter((s) => s.status === 'passed').length
+              const hasAwaiting = steps.some((s) => s.status === 'awaiting_feedback')
               const overdue = isOverdue(job.follow_up_date)
 
               return (
@@ -406,6 +409,11 @@ export function InterviewsView({
                         <span className="font-mono">
                           {t('interviews.stepsProgress', { passed, total: steps.length })}
                         </span>
+                        {hasAwaiting && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px]">
+                            {t('interviews.awaitingFeedbackBadge')}
+                          </span>
+                        )}
                       </span>
                     ) : (
                       <span>{t('interviews.noPlan')}</span>
@@ -669,10 +677,18 @@ export function InterviewsView({
                                   status: e.target.value as InterviewPlanStep['status'],
                                 })
                               }
-                              className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-200 focus:outline-none"
+                              className={cn(
+                                'px-2.5 py-1.5 rounded-lg bg-zinc-900 border text-xs focus:outline-none',
+                                step.status === 'awaiting_feedback'
+                                  ? 'border-amber-500/40 text-amber-200'
+                                  : 'border-zinc-800 text-zinc-200'
+                              )}
                             >
                               <option value="planned">{t('plan.status.planned')}</option>
                               <option value="scheduled">{t('plan.status.scheduled')}</option>
+                              <option value="awaiting_feedback">
+                                {t('plan.status.awaiting_feedback')}
+                              </option>
                               <option value="passed">{t('plan.status.passed')}</option>
                               <option value="failed">{t('plan.status.failed')}</option>
                               <option value="skipped">{t('plan.status.skipped')}</option>

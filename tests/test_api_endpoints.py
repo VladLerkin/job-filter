@@ -1069,6 +1069,46 @@ def test_interview_plan_followup_and_rejected_after_stage(client):
     assert any(item["stage"] == "tech_interview" and item["count"] == 1 for item in ras)
 
 
+def test_interview_plan_awaiting_feedback_status(client):
+    create_res = client.post(
+        "/api/jobs/manual-application",
+        json={
+            "title": "AI Engineer",
+            "company": "FormCo",
+            "application_stage": "ai_interview",
+            "interview_plan": [
+                {
+                    "stage": "ai_interview",
+                    "title": "AI-интервью",
+                    "status": "awaiting_feedback",
+                    "date": "2026-12-22",
+                    "notes": "Заполнил форму, жду ответа",
+                },
+                {
+                    "stage": "hr_interview",
+                    "title": "HR-скрининг",
+                    "status": "planned",
+                },
+            ],
+        },
+    )
+    assert create_res.status_code == 200
+    created = create_res.json()
+    job_id = created["job_id"]
+    assert created["interview_plan"][0]["status"] == "awaiting_feedback"
+
+    # Rejecting while awaiting_feedback infers rejected_after_stage from the awaiting step
+    rej_res = client.patch(
+        f"/api/jobs/{job_id}/application-stage",
+        json={
+            "application_stage": "rejected_by_company",
+            "interview_plan": created["interview_plan"],
+        },
+    )
+    assert rej_res.status_code == 200
+    assert rej_res.json()["rejected_after_stage"] == "ai_interview"
+
+
 def test_sync_applied_tracker_prevents_stage_downgrade(client, monkeypatch):
     from job_filter.db.connection import connect
     from job_filter.repositories import jobs_repo
