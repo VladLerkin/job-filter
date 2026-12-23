@@ -3,7 +3,11 @@ import sqlite3
 from fastapi import APIRouter, Depends
 
 from job_filter.api.deps import get_db
-from job_filter.api.schemas import CandidateSkillRequest, SkillCategoryRequest
+from job_filter.api.schemas import (
+    CandidateSkillRequest,
+    RecencyConfigRequest,
+    SkillCategoryRequest,
+)
 from job_filter.services import skills_service
 
 router = APIRouter(prefix="/api/skills", tags=["skills"])
@@ -52,6 +56,7 @@ def upsert_candidate_skill(
         weight_points=body.weight_points,
         is_primary=body.is_primary,
         aliases=body.aliases,
+        last_used_year=body.last_used_year,
     )
 
 
@@ -68,6 +73,15 @@ def remove_candidate_skill(
 def recalculate_skill_points(conn: sqlite3.Connection = Depends(get_db)):
     updated = skills_service.recalculate_all_points(conn)
     return {"status": "ok", "updated_count": updated}
+
+
+@router.post("/recency-config")
+def save_recency_config(
+    body: RecencyConfigRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    res = skills_service.save_recency_config(conn, body.model_dump())
+    return {"status": "ok", **res}
 
 
 @router.post("/reset-defaults")

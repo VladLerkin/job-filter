@@ -98,6 +98,7 @@ _DDL = (
         weight_points INTEGER DEFAULT 0,
         is_primary INTEGER DEFAULT 0,
         aliases_json TEXT,
+        last_used_year INTEGER,
         FOREIGN KEY (category_id) REFERENCES skill_categories(category_id)
     )
     """,
@@ -172,6 +173,11 @@ def apply_schema(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE candidate_settings ADD COLUMN geo_preferences_json TEXT")
     if "resume_profile_json" not in cand_cols:
         conn.execute("ALTER TABLE candidate_settings ADD COLUMN resume_profile_json TEXT")
+
+    # Мягкая миграция для candidate_skills (год последнего использования навыка)
+    skill_cols = {row[1] for row in conn.execute("PRAGMA table_info(candidate_skills)").fetchall()}
+    if "last_used_year" not in skill_cols:
+        conn.execute("ALTER TABLE candidate_skills ADD COLUMN last_used_year INTEGER")
 
     # Индексы для ускорения фильтрации по вкладкам, статусам и компаниям
     conn.execute(

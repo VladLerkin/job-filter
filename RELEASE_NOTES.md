@@ -1,5 +1,23 @@
 # Release Notes
 
+## v2.9.0
+**Release Date:** December 23, 2026
+
+### Features & Architecture
+- **Skill Recency Tracking & Configurable Decay Multipliers (`job_filter/db/schema.py`, `job_filter/repositories/skills_repo.py`, `job_filter/scoring/matrix.py`, `job_filter/services/skills_service.py`, `job_filter/api/routers/skills.py`, `job_filter/api/schemas.py`):**
+  - Added `last_used_year` column (with soft migration) to `candidate_skills` to track when each skill was last used.
+  - Updated `calculate_skill_points` to apply a configurable recency multiplier (`0–2y = 1.0×`, `3–5y = 0.7×`, `6–8y = 0.45×`, `9+y = 0.25×` by default) across all positive skill categories.
+  - Added `POST /api/skills/recency-config` (`skill_recency_config_v1` in `app_metadata`) to persist custom age brackets, multipliers, and enable/disable state while automatically recalculating skill weights.
+- **Automatic Last-Used Extraction from Resume Cabinet (`job_filter/models/cv.py`, `job_filter/services/resume_profile_service.py`, `job_filter/services/cv_service.py`, `tests/test_skills_diff.py`):**
+  - Automatically extracts each skill's latest `end_date` year across work experience intervals during Resume Cabinet sync and includes it in the Skills Diff calculation and persistence.
+
+### UI & Usability
+- **Saved Vacancy Description in Interviews & Tests (`frontend/src/components/InterviewsView.tsx`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/ru.ts`):**
+  - Added a **Stages & Notes / Description** toggle in the **Interviews & Tests** header so you can read the locally saved vacancy description offline (`GET /api/jobs/{job_id}/description`) while keeping the Gmail and job links intact.
+- **Skills Matrix Recency Badges & Years Multiplier Dialog (`frontend/src/components/SkillsView.tsx`, `frontend/src/components/ResumeCabinetView.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/types.ts`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/ru.ts`):**
+  - Added a **Last Used** (`Актуальность`) column with color-coded recency badges (`Active` / `{n}y ago` and inline `×mult`) plus an editable **Last used year** input in the skill modal.
+  - Added a **Years Multiplier** (`Множители лет`) button in the Skills Matrix toolbar opening a dedicated configuration modal to customize recency thresholds, toggle decay on/off, reset defaults, and save/recalculate points.
+
 ## v2.8.0
 **Release Date:** December 23, 2026
 

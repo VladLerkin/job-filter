@@ -191,6 +191,7 @@ def calculate_skill_experience(
         if sid not in agg:
             existing = lookup.get(sid) or lookup.get(raw_skill.strip().lower())
             fallback_years = float(existing.get("years_experience", 0.5)) if existing else 0.5
+            fallback_last_used_year = existing.get("last_used_year") if existing else None
             agg[sid] = {
                 "skill_id": sid,
                 "name": name,
@@ -200,6 +201,7 @@ def calculate_skill_experience(
                 "intervals": [],
                 "sources": [],
                 "fallback_years": fallback_years,
+                "fallback_last_used_year": fallback_last_used_year,
             }
 
     parsed_items: list[ParsedSkillItem] = []
@@ -210,8 +212,12 @@ def calculate_skill_experience(
             merged = merge_month_intervals(intervals)
             total_months = sum((end - start + 1) for start, end in merged)
             years = round(max(total_months / 12.0, 0.25), 1)
+            max_end_ym = max(end for _, end in merged)
+            last_used_year: int | None = max_end_ym // 12
         else:
             years = round(float(info.get("fallback_years", 0.5)), 1)
+            raw_fb_year = info.get("fallback_last_used_year")
+            last_used_year = int(raw_fb_year) if raw_fb_year is not None else None
 
         parsed_items.append(
             ParsedSkillItem(
@@ -221,6 +227,7 @@ def calculate_skill_experience(
                 years_experience=years,
                 is_primary=info["is_primary"],
                 aliases=info["aliases"],
+                last_used_year=last_used_year,
             )
         )
         sources_map[sid] = info["sources"]
@@ -239,7 +246,12 @@ def build_skills_diff_from_profile(
     effective_categories = cv_service.get_effective_categories(categories)
 
     parsed_skills, sources_map = calculate_skill_experience(profile, existing_skills=existing_skills)
-    diff = cv_service.compute_skills_diff(parsed_skills, existing_skills, effective_categories)
+    diff = cv_service.compute_skills_diff(
+        parsed_skills,
+        existing_skills,
+        effective_categories,
+        recency_config=matrix.get("recency_config"),
+    )
     for item in diff:
         item["sources"] = sources_map.get(item["skill_id"], [])
 

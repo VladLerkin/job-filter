@@ -147,6 +147,18 @@ class CandidateSkillRequest(BaseModel):
     weight_points: int | None = None
     is_primary: bool = False
     aliases: list[str] = []
+    last_used_year: int | None = None
+
+
+class RecencyTierRequest(BaseModel):
+    max_years_ago: int = Field(..., ge=0, le=50)
+    multiplier: float = Field(..., ge=0.0, le=2.0)
+
+
+class RecencyConfigRequest(BaseModel):
+    enabled: bool = True
+    tiers: list[RecencyTierRequest] = Field(default_factory=list)
+    older_multiplier: float = Field(0.25, ge=0.0, le=2.0)
 
 
 class ApplyCVAnalysisRequest(BaseModel):

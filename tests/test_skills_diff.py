@@ -128,3 +128,98 @@ def test_init_db_migrates_russian_penalty_category_titles(tmp_path):
     assert skills_repo.get_category(conn, "legacy")["title"] == "🦖 Legacy Stack (Penalties)"
     conn.close()
 
+
+def test_skill_recency_decay_and_profile_extraction(tmp_path):
+    from datetime import date
+    from job_filter.models.resume_profile import ExperienceItem, ResumeProfile
+    from job_filter.scoring.matrix import calculate_recency_multiplier, calculate_skill_points
+    from job_filter.services import resume_profile_service, skills_service
+
+    # 1. Recency multiplier tiers
+    assert calculate_recency_multiplier(None, current_year=2026) == 1.0
+    assert calculate_recency_multiplier(2026, current_year=2026) == 1.0
+    assert calculate_recency_multiplier(2024, current_year=2026) == 1.0
+    assert calculate_recency_multiplier(2022, current_year=2026) == 0.7
+    assert calculate_recency_multiplier(2019, current_year=2026) == 0.45
+    assert calculate_recency_multiplier(2016, current_year=2026) == 0.25
+
+    # 2. Points calculation with decay (e.g. 4 yrs * mult 3.0 = 12 base)
+    assert calculate_skill_points(4.0, 3.0, 40, last_used_year=2026, current_year=2026) == 12
+    assert calculate_skill_points(4.0, 3.0, 40, last_used_year=2016, current_year=2026) == 3
+
+    # 3. Extraction from Resume Cabinet experience timeline
+    profile = ResumeProfile(
+        experience=[
+            ExperienceItem(
+                company="CurrentCo",
+                role="Staff Engineer",
+                start_date="2023-01",
+                is_current=True,
+                tech_stack=["Python"],
+            ),
+            ExperienceItem(
+                company="OldCo",
+                role="Developer",
+                start_date="2012-01",
+                end_date="2016-06",
+                tech_stack=["Oracle"],
+            ),
+        ]
+    )
+    parsed, _ = resume_profile_service.calculate_skill_experience(
+        profile, existing_skills=[], as_of=date(2026, 12, 1)
+    )
+    by_id = {p.skill_id: p for p in parsed}
+    assert by_id["python"].last_used_year == 2026
+    assert by_id["oracle"].last_used_year == 2016
+
+    # 4. Persisting last_used_year and recalculating points in DB
+    db_file = tmp_path / "recency.db"
+    init_db(str(db_file))
+    conn = connect(str(db_file))
+    skills_service.save_skill(
+        conn,
+        skill_id="oracle_legacy_test",
+        category_id="core_backend",
+        name="Oracle Legacy Test",
+        years_experience=4.0,
+        weight_points=None,
+        is_primary=False,
+        aliases=["oracle"],
+        last_used_year=2016,
+    )
+    saved = skills_repo.get_skill(conn, "oracle_legacy_test")
+    cat = skills_repo.get_category(conn, "core_backend")
+    assert saved is not None
+    assert cat is not None
+    assert saved["last_used_year"] == 2016
+    assert saved["weight_points"] == calculate_skill_points(
+        4.0, float(cat["multiplier"]), int(cat["max_points"]), last_used_year=2016
+    )
+
+    # 5. Custom recency config persists and recalculates points automatically
+    res = skills_service.save_recency_config(
+        conn,
+        {
+            "enabled": True,
+            "tiers": [
+                {"max_years_ago": 2, "multiplier": 1.0},
+                {"max_years_ago": 5, "multiplier": 0.8},
+                {"max_years_ago": 8, "multiplier": 0.6},
+            ],
+            "older_multiplier": 0.5,
+        },
+    )
+    assert res["recency_config"]["older_multiplier"] == 0.5
+    reloaded = skills_repo.get_skill(conn, "oracle_legacy_test")
+    assert reloaded is not None
+    assert reloaded["weight_points"] == calculate_skill_points(
+        4.0,
+        float(cat["multiplier"]),
+        int(cat["max_points"]),
+        last_used_year=2016,
+        recency_config=res["recency_config"],
+    )
+    conn.close()
+
+

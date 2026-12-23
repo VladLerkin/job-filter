@@ -58,6 +58,7 @@ def compute_skills_diff(
     extracted_skills: list[ParsedSkillItem],
     existing_skills: list[dict],
     categories: list[dict],
+    recency_config: dict | None = None,
 ) -> list[dict]:
     """
     Сравнивает извлеченные ИИ навыки с существующими в базе данными candidate_skills.
@@ -85,18 +86,26 @@ def compute_skills_diff(
         mult = float(cat.get("multiplier", 2.0))
         max_p = int(cat.get("max_points", 20))
 
-        # Вычисляем предварительные баллы скоринга
-        new_points = calculate_skill_points(es.years_experience, mult, max_p)
+        # Вычисляем предварительные баллы скоринга (с учётом актуальности навыка)
+        new_points = calculate_skill_points(
+            es.years_experience,
+            mult,
+            max_p,
+            last_used_year=es.last_used_year,
+            recency_config=recency_config,
+        )
 
         if sid in exist_map:
             existing = exist_map[sid]
             old_years = float(existing.get("years_experience", 0.0))
             old_points = int(existing.get("weight_points", 0))
             old_cat_id = existing.get("category_id", cid)
+            old_last_used_year = existing.get("last_used_year")
             is_changed = (
                 (abs(old_years - es.years_experience) >= 0.25)
                 or (old_points != new_points)
                 or (old_cat_id != cid)
+                or (es.last_used_year is not None and old_last_used_year != es.last_used_year)
             )
 
             diff_list.append({
@@ -110,6 +119,8 @@ def compute_skills_diff(
                 "new_years": es.years_experience,
                 "old_points": old_points,
                 "new_points": new_points,
+                "old_last_used_year": old_last_used_year,
+                "new_last_used_year": es.last_used_year,
                 "is_primary": es.is_primary,
                 "aliases": es.aliases or [sid],
             })
@@ -125,6 +136,8 @@ def compute_skills_diff(
                 "new_years": es.years_experience,
                 "old_points": 0,
                 "new_points": new_points,
+                "old_last_used_year": None,
+                "new_last_used_year": es.last_used_year,
                 "is_primary": es.is_primary,
                 "aliases": es.aliases or [sid],
             })
@@ -163,6 +176,7 @@ def apply_cv_analysis(
     skills_applied = 0
     if apply_skills and skills_to_apply:
         default_cats_by_id = {c["category_id"]: c for c in DEFAULT_SKILL_CATEGORIES}
+        recency_cfg = skills_repo.get_recency_config(conn)
 
         for s in skills_to_apply:
             sid = s.get("skill_id", "").strip().lower()
@@ -176,6 +190,10 @@ def apply_cv_analysis(
             if raw_pts is None:
                 raw_pts = s.get("new_points")
             pts = int(raw_pts) if raw_pts is not None else None
+            raw_last_year = s.get("last_used_year")
+            if raw_last_year is None:
+                raw_last_year = s.get("new_last_used_year")
+            last_used_year = int(raw_last_year) if raw_last_year is not None and str(raw_last_year).strip() != "" else None
             is_prim = bool(s.get("is_primary", False))
             aliases = s.get("aliases", [])
             if sid and name and cid:
@@ -204,7 +222,9 @@ def apply_cv_analysis(
                 if cat:
                     m = float(cat["multiplier"])
                     max_p = int(cat["max_points"])
-                    calc_pts = calculate_skill_points(years, m, max_p)
+                    calc_pts = calculate_skill_points(
+                        years, m, max_p, last_used_year=last_used_year, recency_config=recency_cfg
+                    )
                     pts = calc_pts if (pts is None or m < 0) else min(pts, max_p)
                 elif pts is None:
                     pts = int(years * 2)
@@ -222,6 +242,7 @@ def apply_cv_analysis(
                     weight_points=pts,
                     is_primary=is_prim,
                     aliases=aliases_list,
+                    last_used_year=last_used_year,
                 )
                 skills_applied += 1
         invalidate_matrix_cache()

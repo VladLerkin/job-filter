@@ -464,6 +464,9 @@ export interface CvSkillDiffItem {
   selected?: boolean
   old_years?: number | null
   old_points?: number | null
+  old_last_used_year?: number | null
+  new_last_used_year?: number | null
+  last_used_year?: number | null
   sources?: string[]
 }
 
@@ -507,11 +510,24 @@ export interface CandidateSkill {
   weight_points: number
   is_primary: boolean
   aliases: string[]
+  last_used_year?: number | null
+}
+
+export interface RecencyTier {
+  max_years_ago: number
+  multiplier: number
+}
+
+export interface RecencyConfig {
+  enabled: boolean
+  tiers: RecencyTier[]
+  older_multiplier: number
 }
 
 export interface SkillsMatrixResponse {
   categories: SkillCategory[]
   skills: CandidateSkill[]
+  recency_config?: RecencyConfig
 }
 
 export interface BlacklistBoardItem {

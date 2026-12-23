@@ -1,4 +1,5 @@
 """Загрузка, кэширование и матчинг навыков по матрице скоринга."""
+from datetime import date
 import re
 import sqlite3
 
@@ -14,11 +15,87 @@ def invalidate_matrix_cache() -> None:
     _MATRIX_CACHE = None
 
 
-def calculate_skill_points(years: float, multiplier: float, max_points: int) -> int:
-    """Единая формула расчёта весовых баллов навыка по стажу, множителю и потолку категории."""
+DEFAULT_RECENCY_CONFIG: dict = {
+    "enabled": True,
+    "tiers": [
+        {"max_years_ago": 2, "multiplier": 1.0},
+        {"max_years_ago": 5, "multiplier": 0.7},
+        {"max_years_ago": 8, "multiplier": 0.45},
+    ],
+    "older_multiplier": 0.25,
+}
+
+
+def normalize_recency_config(raw: dict | None) -> dict:
+    """Нормализует пользовательскую конфигурацию затухания навыков по давности."""
+    if not isinstance(raw, dict):
+        return {
+            "enabled": DEFAULT_RECENCY_CONFIG["enabled"],
+            "tiers": [dict(t) for t in DEFAULT_RECENCY_CONFIG["tiers"]],
+            "older_multiplier": DEFAULT_RECENCY_CONFIG["older_multiplier"],
+        }
+    enabled = bool(raw.get("enabled", True))
+    raw_tiers = raw.get("tiers")
+    tiers: list[dict] = []
+    if isinstance(raw_tiers, list):
+        for item in raw_tiers:
+            if not isinstance(item, dict):
+                continue
+            try:
+                max_y = max(0, int(item.get("max_years_ago", 0)))
+                mult = max(0.0, min(2.0, float(item.get("multiplier", 1.0))))
+                tiers.append({"max_years_ago": max_y, "multiplier": round(mult, 2)})
+            except (TypeError, ValueError):
+                continue
+    if not tiers:
+        tiers = [dict(t) for t in DEFAULT_RECENCY_CONFIG["tiers"]]
+    else:
+        tiers.sort(key=lambda t: t["max_years_ago"])
+    try:
+        older_mult = max(0.0, min(2.0, float(raw.get("older_multiplier", DEFAULT_RECENCY_CONFIG["older_multiplier"]))))
+    except (TypeError, ValueError):
+        older_mult = DEFAULT_RECENCY_CONFIG["older_multiplier"]
+    return {
+        "enabled": enabled,
+        "tiers": tiers,
+        "older_multiplier": round(older_mult, 2),
+    }
+
+
+def calculate_recency_multiplier(
+    last_used_year: int | None,
+    current_year: int | None = None,
+    recency_config: dict | None = None,
+) -> float:
+    """Коэффициент актуальности навыка по году последнего использования и конфигурации порогов."""
+    if last_used_year is None:
+        return 1.0
+    cfg = normalize_recency_config(recency_config)
+    if not cfg.get("enabled", True):
+        return 1.0
+    ref_year = current_year if current_year is not None else date.today().year
+    gap = max(0, ref_year - int(last_used_year))
+    for tier in cfg["tiers"]:
+        if gap <= int(tier["max_years_ago"]):
+            return float(tier["multiplier"])
+    return float(cfg["older_multiplier"])
+
+
+def calculate_skill_points(
+    years: float,
+    multiplier: float,
+    max_points: int,
+    last_used_year: int | None = None,
+    current_year: int | None = None,
+    recency_config: dict | None = None,
+) -> int:
+    """Единая формула расчёта весовых баллов навыка по стажу, множителю, актуальности и потолку категории."""
     if multiplier < 0 or max_points < 0:
         return int(max_points)
-    return int(min(round(float(years) * float(multiplier)), int(max_points)))
+    recency = calculate_recency_multiplier(
+        last_used_year, current_year=current_year, recency_config=recency_config
+    )
+    return int(min(round(float(years) * float(multiplier) * recency), int(max_points)))
 
 
 def get_skill_matrix(conn: sqlite3.Connection | None = None) -> dict:

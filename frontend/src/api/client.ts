@@ -358,6 +358,24 @@ export const api = {
       { method: 'POST' }
     ),
 
+  saveRecencyConfig: (config: {
+    enabled: boolean
+    tiers: { max_years_ago: number; multiplier: number }[]
+    older_multiplier: number
+  }) =>
+    request<{
+      status: string
+      recency_config: {
+        enabled: boolean
+        tiers: { max_years_ago: number; multiplier: number }[]
+        older_multiplier: number
+      }
+      updated_count: number
+    }>('/api/skills/recency-config', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    }),
+
   resetSkillsDefaults: () =>
     request('/api/skills/reset-defaults', { method: 'POST' }),
 

@@ -6,7 +6,12 @@ from job_filter import config
 from job_filter.db.seed_data import default_skill_matrix
 from job_filter.models.enrichment import JobEnrichment
 from job_filter.repositories import candidate_repo, jobs_repo, skills_repo
-from job_filter.scoring.matrix import calculate_skill_points, get_skill_matrix, invalidate_matrix_cache
+from job_filter.scoring.matrix import (
+    calculate_recency_multiplier,
+    calculate_skill_points,
+    get_skill_matrix,
+    invalidate_matrix_cache,
+)
 from job_filter.scoring.scorer import score_vacancy_by_skill
 
 logger = logging.getLogger(__name__)
@@ -28,9 +33,19 @@ def save_category(
     t = title.strip()
     skills_repo.upsert_category(conn, cid, t, multiplier, max_points, sort_order)
     # При обновлении множителя/лимита категории автоматически пересчитываем баллы входящих в неё навыков
-    rows = conn.execute("SELECT skill_id, years_experience FROM candidate_skills WHERE category_id = ?", (cid,)).fetchall()
+    recency_cfg = skills_repo.get_recency_config(conn)
+    rows = conn.execute(
+        "SELECT skill_id, years_experience, last_used_year FROM candidate_skills WHERE category_id = ?",
+        (cid,),
+    ).fetchall()
     for r in rows:
-        new_pts = calculate_skill_points(float(r["years_experience"]), multiplier, max_points)
+        new_pts = calculate_skill_points(
+            float(r["years_experience"]),
+            multiplier,
+            max_points,
+            last_used_year=r["last_used_year"],
+            recency_config=recency_cfg,
+        )
         conn.execute("UPDATE candidate_skills SET weight_points = ? WHERE skill_id = ?", (new_pts, r["skill_id"]))
     conn.commit()
     invalidate_matrix_cache()
@@ -54,19 +69,26 @@ def save_skill(
     weight_points: int | None = None,
     is_primary: bool = False,
     aliases: list[str] | None = None,
+    last_used_year: int | None = None,
 ) -> dict:
     sid = skill_id.strip().lower()
     cid = category_id.strip().lower()
     name_clean = name.strip()
 
     if weight_points is None:
+        recency_cfg = skills_repo.get_recency_config(conn)
         cat = skills_repo.get_category(conn, cid)
         if cat:
             weight_points = calculate_skill_points(
-                years_experience, float(cat["multiplier"]), int(cat["max_points"])
+                years_experience,
+                float(cat["multiplier"]),
+                int(cat["max_points"]),
+                last_used_year=last_used_year,
+                recency_config=recency_cfg,
             )
         else:
-            weight_points = int(years_experience * 2)
+            recency = calculate_recency_multiplier(last_used_year, recency_config=recency_cfg)
+            weight_points = int(round(years_experience * 2 * recency))
 
     aliases_list = [a.strip().lower() for a in (aliases or []) if a.strip()]
     if name_clean.lower() not in aliases_list:
@@ -81,6 +103,7 @@ def save_skill(
         weight_points=weight_points,
         is_primary=is_primary,
         aliases=aliases_list,
+        last_used_year=last_used_year,
     )
     conn.commit()
     invalidate_matrix_cache()
@@ -92,6 +115,7 @@ def save_skill(
         "weight_points": weight_points,
         "is_primary": is_primary,
         "aliases": aliases_list,
+        "last_used_year": last_used_year,
     }
 
 
@@ -104,25 +128,44 @@ def delete_skill(conn: sqlite3.Connection, skill_id: str) -> str:
 
 
 def recalculate_all_points(conn: sqlite3.Connection) -> int:
-    """Пересчитывает weight_points всех навыков по формуле их категории (years × multiplier, cap max_points)."""
+    """Пересчитывает weight_points всех навыков по формуле их категории (years × multiplier × recency, cap max_points)."""
+    recency_cfg = skills_repo.get_recency_config(conn)
     cats = {
         r["category_id"]: (float(r["multiplier"]), int(r["max_points"]))
         for r in conn.execute("SELECT category_id, multiplier, max_points FROM skill_categories").fetchall()
     }
-    rows = conn.execute("SELECT skill_id, category_id, years_experience, weight_points FROM candidate_skills").fetchall()
+    rows = conn.execute(
+        "SELECT skill_id, category_id, years_experience, weight_points, last_used_year FROM candidate_skills"
+    ).fetchall()
     updated = 0
     for r in rows:
         cat = cats.get(r["category_id"])
+        last_yr = r["last_used_year"]
         if cat:
-            new_pts = calculate_skill_points(float(r["years_experience"]), cat[0], cat[1])
+            new_pts = calculate_skill_points(
+                float(r["years_experience"]),
+                cat[0],
+                cat[1],
+                last_used_year=last_yr,
+                recency_config=recency_cfg,
+            )
         else:
-            new_pts = int(round(float(r["years_experience"]) * 2))
+            recency = calculate_recency_multiplier(last_yr, recency_config=recency_cfg)
+            new_pts = int(round(float(r["years_experience"]) * 2 * recency))
         if new_pts != int(r["weight_points"]):
             conn.execute("UPDATE candidate_skills SET weight_points = ? WHERE skill_id = ?", (new_pts, r["skill_id"]))
             updated += 1
     conn.commit()
     invalidate_matrix_cache()
     return updated
+
+
+def save_recency_config(conn: sqlite3.Connection, config_data: dict) -> dict:
+    """Сохраняет настройки затухания навыков по давности и автоматически пересчитывает баллы."""
+    saved = skills_repo.save_recency_config(conn, config_data)
+    conn.commit()
+    updated_count = recalculate_all_points(conn)
+    return {"recency_config": saved, "updated_count": updated_count}
 
 
 def reset_to_defaults(conn: sqlite3.Connection) -> dict:

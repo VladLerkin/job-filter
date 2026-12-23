@@ -1634,6 +1634,11 @@ export function ResumeCabinetView({ onToast }: ResumeCabinetViewProps) {
                     </label>
 
                     <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-300">
+                      {s.new_last_used_year != null && (
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-400 border border-zinc-700 text-[10px]">
+                          {s.new_last_used_year}
+                        </span>
+                      )}
                       <span>
                         {s.old_years != null && s.status === 'updated' && s.old_years !== yrs ? (
                           <>

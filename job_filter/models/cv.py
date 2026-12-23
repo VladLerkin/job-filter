@@ -11,6 +11,7 @@ class ParsedSkillItem(BaseModel):
     years_experience: float = 0.0
     is_primary: bool = False
     aliases: list[str] = Field(default_factory=list)
+    last_used_year: int | None = None
 
     @model_validator(mode="before")
     @classmethod
