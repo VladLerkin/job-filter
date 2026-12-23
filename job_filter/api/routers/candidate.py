@@ -1,14 +1,22 @@
 """Роуты профиля кандидата, загрузки PDF-резюме и применения распознанных навыков."""
 import logging
+import re
 import sqlite3
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 
 from job_filter import config
 from job_filter.api.deps import get_db
-from job_filter.api.schemas import ApplyCVAnalysisRequest, CandidateProfileRequest
+from job_filter.api.schemas import (
+    ApplyCVAnalysisRequest,
+    CandidateProfileRequest,
+    CreateResumeBackupRequest,
+    ExportResumePdfRequest,
+    SaveResumeProfileRequest,
+)
 from job_filter.llm.cv_analyzer import analyze_cv_text
+from job_filter.models.resume_profile import PdfExportOptions, ResumeProfile
 from job_filter.repositories import candidate_repo, skills_repo
-from job_filter.services import cv_service, skills_service
+from job_filter.services import ats_pdf_service, cv_service, resume_profile_service, skills_service
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +38,166 @@ def update_candidate_profile(
         body.profile_text,
         body.cv_text,
         body.geo_preferences,
+        resume_profile=body.resume_profile,
+        preserve_resume_profile=(body.resume_profile is None),
     )
+
+
+def _resolve_resume_profile(conn: sqlite3.Connection, raw: dict | None) -> ResumeProfile:
+    if raw is not None:
+        return ResumeProfile.model_validate(raw)
+    saved = candidate_repo.get_settings(conn).get("resume_profile")
+    if not saved:
+        raise HTTPException(status_code=404, detail="Структурированный профиль резюме ещё не заполнен")
+    return ResumeProfile.model_validate(saved)
+
+
+@router.put("/resume-profile")
+def save_resume_profile(
+    body: SaveResumeProfileRequest,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = ResumeProfile.model_validate(body.resume_profile)
+    current = candidate_repo.get_settings(conn)
+
+    new_cv_text = current["cv_text"]
+    if body.sync_cv_text:
+        new_cv_text = resume_profile_service.render_profile_markdown(profile)
+
+    new_profile_text = current["profile_text"]
+    if body.sync_profile_text and profile.summary.text.strip():
+        headline = profile.summary.headline.strip()
+        summary = profile.summary.text.strip()
+        new_profile_text = f"{headline}\n\n{summary}" if headline else summary
+
+    saved = candidate_repo.save_settings(
+        conn,
+        profile_text=new_profile_text,
+        cv_text=new_cv_text,
+        geo_preferences=current.get("geo_preferences"),
+        resume_profile=profile.model_dump(),
+        preserve_resume_profile=False,
+    )
+    ats_check = resume_profile_service.run_ats_preflight_check(profile)
+    return {
+        **saved,
+        "ats_check": ats_check,
+    }
+
+
+@router.post("/resume-profile/skills-diff")
+def calculate_resume_profile_skills_diff(
+    body: ExportResumePdfRequest | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = _resolve_resume_profile(conn, body.resume_profile if body else None)
+    return resume_profile_service.build_skills_diff_from_profile(conn, profile)
+
+
+@router.post("/resume-profile/ats-check")
+def check_resume_profile_ats(
+    body: ExportResumePdfRequest | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = _resolve_resume_profile(conn, body.resume_profile if body else None)
+    if body and body.export_options:
+        profile.export_options = PdfExportOptions.model_validate(body.export_options)
+    return resume_profile_service.run_ats_preflight_check(profile)
+
+
+@router.post("/resume-profile/export-pdf")
+def export_resume_profile_pdf(
+    body: ExportResumePdfRequest | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = _resolve_resume_profile(conn, body.resume_profile if body else None)
+    opts = (
+        PdfExportOptions.model_validate(body.export_options)
+        if (body and body.export_options)
+        else profile.export_options
+    )
+    matrix = skills_repo.get_matrix(conn) if opts.group_skills_by_category else None
+    pdf_bytes = ats_pdf_service.generate_ats_pdf(profile, options=opts, skills_matrix=matrix)
+
+    raw_name = profile.personal.full_name.strip() or "Resume"
+    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", raw_name).strip("_") or "Resume"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}_ATS_Resume.pdf"',
+        },
+    )
+
+
+@router.post("/resume-profile/preview-ats-text")
+def preview_resume_profile_ats_text(
+    body: ExportResumePdfRequest | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = _resolve_resume_profile(conn, body.resume_profile if body else None)
+    opts = (
+        PdfExportOptions.model_validate(body.export_options)
+        if (body and body.export_options)
+        else profile.export_options
+    )
+    matrix = skills_repo.get_matrix(conn) if opts.group_skills_by_category else None
+    pdf_bytes = ats_pdf_service.generate_ats_pdf(profile, options=opts, skills_matrix=matrix)
+    raw_text = ats_pdf_service.extract_ats_preview_text(pdf_bytes)
+    return {
+        "raw_text": raw_text,
+        "pdf_size_bytes": len(pdf_bytes),
+    }
+
+
+@router.get("/resume-profile/backups")
+def list_resume_profile_backups(conn: sqlite3.Connection = Depends(get_db)):
+    return {"backups": candidate_repo.list_resume_profile_backups(conn)}
+
+
+@router.post("/resume-profile/backups")
+def create_resume_profile_backup(
+    body: CreateResumeBackupRequest | None = None,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    profile = _resolve_resume_profile(conn, body.resume_profile if body else None)
+    label = (body.label if body else "") or "Manual snapshot"
+    backup = candidate_repo.create_resume_profile_backup(conn, profile.model_dump(), label=label)
+    return backup
+
+
+@router.post("/resume-profile/backups/{backup_id}/restore")
+def restore_resume_profile_backup(
+    backup_id: int,
+    conn: sqlite3.Connection = Depends(get_db),
+):
+    target = candidate_repo.get_resume_profile_backup(conn, backup_id)
+    if not target or not target.get("resume_profile"):
+        raise HTTPException(status_code=404, detail="Версия резюме не найдена")
+
+    current = candidate_repo.get_settings(conn)
+    if current.get("resume_profile"):
+        candidate_repo.create_resume_profile_backup(
+            conn,
+            current["resume_profile"],
+            label=f"Auto-backup before restore (#{backup_id})",
+        )
+
+    restored_profile = ResumeProfile.model_validate(target["resume_profile"])
+    saved = candidate_repo.save_settings(
+        conn,
+        profile_text=current.get("profile_text", ""),
+        cv_text=current.get("cv_text", ""),
+        geo_preferences=current.get("geo_preferences"),
+        resume_profile=restored_profile.model_dump(),
+        preserve_resume_profile=False,
+    )
+    ats_check = resume_profile_service.run_ats_preflight_check(restored_profile)
+    return {
+        **saved,
+        "ats_check": ats_check,
+        "restored_backup_id": backup_id,
+    }
 
 
 @router.post("/upload-cv-pdf")
@@ -82,6 +249,7 @@ async def upload_and_analyze_cv_pdf(
         "total_years_experience": parsed.total_years_experience,
         "skills_diff": diff,
         "available_categories": effective_categories,
+        "resume_profile": parsed.resume_profile,
     }
 
 
@@ -90,6 +258,34 @@ def apply_cv_analysis(
     body: ApplyCVAnalysisRequest,
     conn: sqlite3.Connection = Depends(get_db),
 ):
+    cabinet_updated = False
+    backup_created_id: int | None = None
+    if body.update_resume_cabinet and body.resume_profile:
+        current = candidate_repo.get_settings(conn)
+        existing_rp = current.get("resume_profile")
+        if existing_rp:
+            b = candidate_repo.create_resume_profile_backup(
+                conn,
+                existing_rp,
+                label=body.backup_label or "Auto-backup before PDF upload",
+            )
+            backup_created_id = b["backup_id"]
+        new_rp = ResumeProfile.model_validate(body.resume_profile)
+        if existing_rp and isinstance(existing_rp, dict) and existing_rp.get("export_options"):
+            try:
+                new_rp.export_options = PdfExportOptions.model_validate(existing_rp["export_options"])
+            except Exception:
+                pass
+        candidate_repo.save_settings(
+            conn,
+            profile_text=current.get("profile_text", ""),
+            cv_text=current.get("cv_text", ""),
+            geo_preferences=current.get("geo_preferences"),
+            resume_profile=new_rp.model_dump(),
+            preserve_resume_profile=False,
+        )
+        cabinet_updated = True
+
     skills_applied, cv_updated = cv_service.apply_cv_analysis(
         conn,
         update_cv_text=body.update_cv_text,
@@ -106,6 +302,8 @@ def apply_cv_analysis(
     return {
         "status": "ok",
         "cv_updated": cv_updated,
+        "cabinet_updated": cabinet_updated,
+        "backup_created_id": backup_created_id,
         "skills_applied": skills_applied,
         "rescored": rescored,
     }

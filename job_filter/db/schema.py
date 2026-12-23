@@ -75,6 +75,7 @@ _DDL = (
         profile_text TEXT,
         cv_text TEXT,
         geo_preferences_json TEXT,
+        resume_profile_json TEXT,
         updated_at TEXT
     )
     """,
@@ -105,6 +106,15 @@ _DDL = (
     CREATE TABLE IF NOT EXISTS app_metadata (
         key TEXT PRIMARY KEY,
         value TEXT
+    )
+    """,
+    # Версии / резервные копии структурированного кабинета резюме
+    """
+    CREATE TABLE IF NOT EXISTS resume_profile_backups (
+        backup_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL,
+        resume_profile_json TEXT NOT NULL,
+        created_at TEXT NOT NULL
     )
     """,
 )
@@ -160,6 +170,8 @@ def apply_schema(conn: sqlite3.Connection) -> None:
     cand_cols = {row[1] for row in conn.execute("PRAGMA table_info(candidate_settings)").fetchall()}
     if "geo_preferences_json" not in cand_cols:
         conn.execute("ALTER TABLE candidate_settings ADD COLUMN geo_preferences_json TEXT")
+    if "resume_profile_json" not in cand_cols:
+        conn.execute("ALTER TABLE candidate_settings ADD COLUMN resume_profile_json TEXT")
 
     # Индексы для ускорения фильтрации по вкладкам, статусам и компаниям
     conn.execute(

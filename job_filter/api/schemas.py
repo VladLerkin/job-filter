@@ -117,6 +117,18 @@ class CandidateProfileRequest(BaseModel):
     profile_text: str = ""
     cv_text: str = ""
     geo_preferences: dict | None = None
+    resume_profile: dict | None = None
+
+
+class SaveResumeProfileRequest(BaseModel):
+    resume_profile: dict
+    sync_cv_text: bool = True
+    sync_profile_text: bool = False
+
+
+class ExportResumePdfRequest(BaseModel):
+    resume_profile: dict | None = None
+    export_options: dict | None = None
 
 
 class SkillCategoryRequest(BaseModel):
@@ -145,6 +157,14 @@ class ApplyCVAnalysisRequest(BaseModel):
     apply_skills: bool = True
     skills_to_apply: list[dict] = Field(default_factory=list)
     rescore_jobs: bool = False
+    update_resume_cabinet: bool = False
+    resume_profile: dict | None = None
+    backup_label: str = ""
+
+
+class CreateResumeBackupRequest(BaseModel):
+    label: str = "Manual snapshot"
+    resume_profile: dict | None = None
 
 
 class AddBlacklistRequest(BaseModel):

@@ -337,24 +337,147 @@ export interface GeoPreferences {
   custom_notes?: string
 }
 
+export interface PersonalInfo {
+  full_name: string
+  position: string
+  location: string
+  relocation_note: string
+  email: string
+  phone: string
+  telegram: string
+  linkedin: string
+  github: string
+  portfolio: string
+}
+
+export interface SummaryInfo {
+  headline: string
+  text: string
+}
+
+export interface ExperienceItem {
+  id: string
+  role: string
+  company: string
+  company_description: string
+  company_url: string
+  employment_type: string
+  location: string
+  start_date: string
+  end_date: string
+  is_current: boolean
+  intro: string
+  bullets: string[]
+  tech_stack: string[]
+}
+
+export interface ProjectItem {
+  id: string
+  name: string
+  url: string
+  description: string
+  tech_stack: string[]
+}
+
+export interface EducationItem {
+  id: string
+  degree: string
+  institution: string
+  location: string
+  start_year: string
+  end_year: string
+}
+
+export interface CertificationItem {
+  id: string
+  name: string
+  date_range: string
+  url: string
+}
+
+export interface LanguageItem {
+  id: string
+  language: string
+  level: string
+}
+
+export interface PdfExportOptions {
+  include_summary: boolean
+  include_experience_tech_stack: boolean
+  include_company_description: boolean
+  include_skills: boolean
+  group_skills_by_category: boolean
+  include_projects: boolean
+  include_languages: boolean
+  include_education: boolean
+  include_certifications: boolean
+}
+
+export interface ResumeProfile {
+  personal: PersonalInfo
+  summary: SummaryInfo
+  skills: string[]
+  experience: ExperienceItem[]
+  projects: ProjectItem[]
+  education: EducationItem[]
+  certifications: CertificationItem[]
+  languages: LanguageItem[]
+  export_options: PdfExportOptions
+}
+
+export interface AtsWarningItem {
+  code: string
+  severity: 'error' | 'warning' | 'info'
+  message: string
+  items?: string[]
+}
+
+export interface AtsPreflightCheckResponse {
+  score: number
+  warnings: AtsWarningItem[]
+  unbacked_skills: string[]
+  total_skills: number
+  experience_count: number
+}
+
 export interface CandidateProfileResponse {
   profile_text: string
   cv_text: string
   geo_preferences?: GeoPreferences | null
+  resume_profile?: ResumeProfile | null
   updated_at?: string | null
+  ats_check?: AtsPreflightCheckResponse
 }
 
 export interface CvSkillDiffItem {
   skill_id: string
   category_id: string
+  category_title?: string
   name: string
-  years_experience: number
-  weight_points: number
+  years_experience?: number
+  new_years?: number
+  weight_points?: number
+  new_points?: number
   is_primary: boolean
   aliases: string[]
   status: 'new' | 'updated' | 'unchanged'
+  selected?: boolean
   old_years?: number | null
   old_points?: number | null
+  sources?: string[]
+}
+
+export interface ResumeProfileBackupItem {
+  backup_id: number
+  label: string
+  created_at: string
+  resume_profile?: ResumeProfile | null
+}
+
+export interface ResumeSkillsDiffResponse {
+  skills_diff: CvSkillDiffItem[]
+  available_categories: Array<{ category_id: string; title: string }>
+  total_extracted: number
 }
 
 export interface CvPdfAnalysisResponse {
@@ -365,6 +488,7 @@ export interface CvPdfAnalysisResponse {
   total_years_experience?: number | null
   skills_diff: CvSkillDiffItem[]
   available_categories: Array<{ category_id: string; title: string }>
+  resume_profile?: ResumeProfile | null
 }
 
 export interface SkillCategory {

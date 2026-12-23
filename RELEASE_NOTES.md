@@ -1,5 +1,28 @@
 # Release Notes
 
+## v2.8.0
+**Release Date:** December 23, 2026
+
+### Features & Architecture
+- **Structured Resume Cabinet & Deterministic Skill-Year Calculation (`job_filter/models/resume_profile.py`, `job_filter/services/resume_profile_service.py`, `job_filter/db/schema.py`, `job_filter/repositories/candidate_repo.py`):**
+  - Added `resume_profile_json` to `candidate_settings` to store structured personal cabinet sections (Contacts, Summary, Work Experience with dates/bullets/per-role `Tech Stack`, Skills, Projects, Education, Certifications, and Languages).
+  - Implemented deterministic skill-experience calculation that merges overlapping role date intervals per skill across all work experience entries and syncs into `candidate_skills` via the Diff Modal.
+  - Added built-in ATS Pre-Flight checks flagging unbacked skills (skills listed in the general section that never appear in Experience or Projects) and missing profile sections.
+- **ATS-Safe Single-Column PDF Export (`job_filter/services/ats_pdf_service.py`, `job_filter/api/routers/candidate.py`, `requirements.txt`, `pyproject.toml`):**
+  - Added pure-Python `fpdf2` PDF generation (`POST /api/candidate/resume-profile/export-pdf`) with selectable Unicode text, standard `•` bullets, clickable links, toggleable per-role `Tech Stack` lines, optional Skills grouping by category, and raw ATS text preview via `pypdf` (`POST /api/candidate/resume-profile/preview-ats-text`).
+- **Resume Cabinet Versioning, Auto-Backups & PDF Parsing (`job_filter/db/schema.py`, `job_filter/llm/cv_analyzer.py`, `job_filter/api/routers/candidate.py`, `tests/test_resume_profile.py`):**
+  - Added `resume_profile_backups` table and `/api/candidate/resume-profile/backups` endpoints for manual snapshots, automatic pre-apply/pre-restore backups, version comparison, and one-click restore.
+  - Extended `cv_analyzer` to extract structured `resume_profile` sections when uploading PDF resumes.
+
+### UI & Usability
+- **New Resume Cabinet View (`frontend/src/components/ResumeCabinetView.tsx`, `frontend/src/components/Sidebar.tsx`, `frontend/src/App.tsx`, `frontend/src/components/ProfileView.tsx`):**
+  - Added a dedicated **Resume Cabinet** (`Кабинет резюме`) navigation tab with collapsible section editors, ATS PDF export checkboxes (including **Tech Stack under each Experience** and **Group Summary Skills by Categories**), ATS Readiness panel, **Versions** compare/restore modal, and an explicit **Update Profile CV Markdown (for LLM)** button for sequential workflows.
+  - Moved **Upload PDF Resume** from Profile & CV into Resume Cabinet, streamlined the PDF Analysis Results modal (removing extra checkboxes, adding a **Resume Cabinet Preview** tab, and enabling **Update Resume Cabinet (auto-saves backup first)** by default), and displayed `old → new` struck-through comparisons for updated skill years and points.
+
+### Bug Fixes & Maintenance
+- **Skills Sync Experience Persistence (`job_filter/services/cv_service.py`, `frontend/src/components/ResumeCabinetView.tsx`):**
+  - Fixed `apply_cv_analysis` to read `new_years` and `new_points` fallback keys from `compute_skills_diff` so synced skills save their calculated years of experience and points instead of `0`.
+
 ## v2.7.2
 **Release Date:** December 23, 2026
 

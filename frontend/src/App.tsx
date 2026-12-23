@@ -10,6 +10,7 @@ import { InterviewsView } from '@/components/InterviewsView'
 import { AppliedView } from '@/components/AppliedView'
 import { AnalyticsView } from '@/components/AnalyticsView'
 import { ProfileView } from '@/components/ProfileView'
+import { ResumeCabinetView } from '@/components/ResumeCabinetView'
 import { SkillsView } from '@/components/SkillsView'
 import { BlacklistView } from '@/components/BlacklistView'
 import { SearchPipelineView } from '@/components/SearchPipelineView'
@@ -255,6 +256,8 @@ export function App() {
         )}
 
         {nav === 'analytics' && <AnalyticsView />}
+
+        {nav === 'resume' && <ResumeCabinetView onToast={showToast} />}
 
         {nav === 'profile' && <ProfileView onToast={showToast} />}
 

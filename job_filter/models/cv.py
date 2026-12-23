@@ -37,6 +37,7 @@ class ParsedCVResult(BaseModel):
     structured_cv_markdown: str = ""
     total_years_experience: float = 0.0
     skills: list[ParsedSkillItem] = Field(default_factory=list)
+    resume_profile: dict | None = None
 
     @model_validator(mode="before")
     @classmethod

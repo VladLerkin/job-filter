@@ -39,6 +39,7 @@ export const en: Record<TranslationKey, string> = {
   'sidebar.nav.interviews': 'Interviews & Tests',
   'sidebar.nav.applied': 'Applications',
   'sidebar.nav.analytics': 'Analytics',
+  'sidebar.nav.resume': 'Resume Cabinet',
   'sidebar.nav.profile': 'Profile & CV',
   'sidebar.nav.skills': 'Skills Matrix',
   'sidebar.nav.blacklist': 'ATS Blacklist',

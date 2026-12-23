@@ -37,6 +37,9 @@ Your task is to take raw resume text extracted from a candidate's PDF and perfor
    - is_primary: true if this is one of candidate's core languages / primary specializations, false if secondary or auxiliary.
    - aliases: 2 to 5 common lowercase synonyms/tokens for matching (e.g. ["spring", "spring boot", "spring data"]).
 
+4. Extract Structured Resume Profile (resume_profile):
+   - Extract structured sections for the Resume Cabinet: personal (full_name, position, location, email, phone, telegram, linkedin, github, portfolio), summary (headline, text), skills (list of skill names), experience (list of objects with role, company, company_description, employment_type, location, start_date in YYYY-MM, end_date in YYYY-MM or "", is_current boolean, bullets array, tech_stack array), education (degree, institution, location, start_year, end_year), certifications (name, date_range, url), languages (language, level).
+
 Return ONLY valid JSON matching the requested schema.
 """
 
@@ -53,7 +56,29 @@ OUTPUT_FORMAT_EXAMPLE = """{
       "is_primary": true,
       "aliases": ["langgraph", "langchain"]
     }
-  ]
+  ],
+  "resume_profile": {
+    "personal": {"full_name": "", "position": "", "location": "", "email": "", "phone": "", "telegram": "", "linkedin": "", "github": "", "portfolio": ""},
+    "summary": {"headline": "", "text": ""},
+    "skills": ["LangGraph", "Python"],
+    "experience": [
+      {
+        "role": "Senior Engineer",
+        "company": "Company",
+        "company_description": "",
+        "employment_type": "Full-time",
+        "location": "Remote",
+        "start_date": "2023-01",
+        "end_date": "",
+        "is_current": true,
+        "bullets": ["Built ..."],
+        "tech_stack": ["Python", "LangGraph"]
+      }
+    ],
+    "education": [{"degree": "", "institution": "", "location": "", "start_year": "", "end_year": ""}],
+    "certifications": [{"name": "", "date_range": "", "url": ""}],
+    "languages": [{"language": "English", "level": "B2"}]
+  }
 }"""
 
 

@@ -3,6 +3,7 @@ import {
   Briefcase,
   CalendarClock,
   CheckCircle2,
+  FileText,
   Globe,
   Heart,
   RefreshCw,
@@ -22,6 +23,7 @@ export type NavSection =
   | 'applied'
   | 'analytics'
   | 'search'
+  | 'resume'
   | 'skills'
   | 'profile'
   | 'blacklist'
@@ -92,6 +94,7 @@ export function Sidebar({
     icon: typeof User
     badge?: number
   }[] = [
+    { id: 'resume', label: t('sidebar.nav.resume'), icon: FileText },
     { id: 'profile', label: t('sidebar.nav.profile'), icon: User },
     { id: 'skills', label: t('sidebar.nav.skills'), icon: Sliders },
     {

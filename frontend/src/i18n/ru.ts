@@ -37,6 +37,7 @@ export const ru = {
   'sidebar.nav.interviews': 'Интервью и тестовые',
   'sidebar.nav.applied': 'Мои отклики',
   'sidebar.nav.analytics': 'Аналитика',
+  'sidebar.nav.resume': 'Кабинет резюме',
   'sidebar.nav.profile': 'Профиль и CV',
   'sidebar.nav.skills': 'Матрица навыков',
   'sidebar.nav.blacklist': 'Чёрный список ATS',

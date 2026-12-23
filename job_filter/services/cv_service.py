@@ -168,8 +168,14 @@ def apply_cv_analysis(
             sid = s.get("skill_id", "").strip().lower()
             cid = s.get("category_id", "").strip().lower()
             name = s.get("name", "").strip()
-            years = float(s.get("years_experience", 0.0))
-            pts = int(s.get("weight_points", 0)) if s.get("weight_points") is not None else None
+            raw_years = s.get("years_experience")
+            if raw_years is None:
+                raw_years = s.get("new_years", 0.0)
+            years = float(raw_years or 0.0)
+            raw_pts = s.get("weight_points")
+            if raw_pts is None:
+                raw_pts = s.get("new_points")
+            pts = int(raw_pts) if raw_pts is not None else None
             is_prim = bool(s.get("is_primary", False))
             aliases = s.get("aliases", [])
             if sid and name and cid:

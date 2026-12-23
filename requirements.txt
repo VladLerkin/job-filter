@@ -7,4 +7,5 @@ requests==2.34.2
 beautifulsoup4==4.15.0
 markdownify==1.2.4
 pypdf==7.4.2
+fpdf2==2.9.0
 python-multipart==0.0.37
