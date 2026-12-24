@@ -16,7 +16,7 @@ from job_filter.api.schemas import (
 from job_filter.llm.cv_analyzer import analyze_cv_text
 from job_filter.models.resume_profile import PdfExportOptions, ResumeProfile
 from job_filter.repositories import candidate_repo, skills_repo
-from job_filter.services import ats_pdf_service, cv_service, resume_profile_service, skills_service
+from job_filter.services import ats_pdf_service, auto_apply_service, cv_service, resume_profile_service, skills_service
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +214,12 @@ async def upload_and_analyze_cv_pdf(
     if not pdf_bytes:
         raise HTTPException(status_code=400, detail="Загружен пустой файл")
 
+    # Автоматически сохраняем этот PDF для повторного использования в Auto-Apply
+    try:
+        auto_apply_service.save_stored_apply_pdf(pdf_bytes, file.filename)
+    except Exception as e:
+        logger.warning("Не удалось сохранить PDF для Auto-Apply: %s", e)
+
     logger.info("PDF upload received: %s (%d bytes). Extracting text...", file.filename, len(pdf_bytes))
 
     try:
@@ -307,4 +313,27 @@ def apply_cv_analysis(
         "skills_applied": skills_applied,
         "rescored": rescored,
     }
+
+
+@router.get("/apply-pdf")
+def get_apply_resume_pdf_info():
+    """Метаданные сохранённого PDF-резюме для авто-откликов."""
+    return auto_apply_service.get_stored_apply_pdf_info()
+
+
+@router.post("/apply-pdf")
+async def upload_apply_resume_pdf(file: UploadFile = File(...)):
+    """Загружает и сохраняет PDF-резюме на диск для повторного использования в job-auto-applier."""
+    content = await file.read()
+    try:
+        return auto_apply_service.save_stored_apply_pdf(content, file.filename)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.delete("/apply-pdf")
+def delete_apply_resume_pdf():
+    """Удаляет сохранённый PDF-резюме для авто-откликов."""
+    return auto_apply_service.delete_stored_apply_pdf()
+
 

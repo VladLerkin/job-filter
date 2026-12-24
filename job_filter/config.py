@@ -61,7 +61,7 @@ _load_env_file(DATA_DIR / ".env")
 if IS_SOURCE_CHECKOUT and DATA_DIR != PROJECT_ROOT:
     _load_env_file(PROJECT_ROOT / ".env")
 
-APP_VERSION = "2.9.1"
+APP_VERSION = "2.10.0"
 GITHUB_REPO = os.getenv("JOB_FILTER_GITHUB_REPO", "VladLerkin/job-filter")
 DB_PATH = Path(os.getenv("JOB_FILTER_DB", DATA_DIR / "jobs.db"))
 
@@ -121,6 +121,15 @@ NON_PROFILE_TITLE_SCORE_CAP = 68
 
 # --- Связка «последняя открытая вакансия» -> ATS (сек.) ---
 LAST_OPENED_TTL_SEC = 1800
+
+# --- Интеграция с job-auto-applier ---
+AUTO_APPLIER_URL = os.getenv("JOB_AUTO_APPLIER_URL", "http://127.0.0.1:3000").rstrip("/")
+AUTO_APPLIER_DIR = Path(
+    os.getenv("JOB_AUTO_APPLIER_DIR", str(PROJECT_ROOT.parent / "job-auto-applier"))
+).expanduser()
+AUTO_APPLIER_TIMEOUT_SEC = max(30, int(os.getenv("JOB_AUTO_APPLIER_TIMEOUT_SEC", "300")))
+APPLY_RESUME_PDF_PATH = DATA_DIR / "apply_resume.pdf"
+APPLY_RESUME_META_PATH = DATA_DIR / "apply_resume.meta.json"
 
 # --- Первичная фильтрация вакансий (до LLM) ---
 EXCLUDED_TITLE_WORDS = (

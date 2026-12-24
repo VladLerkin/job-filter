@@ -222,6 +222,8 @@ export function App() {
             onRequestReject={(job) => setRejectTarget(job)}
             onRestore={handleRestore}
             onBlacklist={(job) => blacklistMutation.mutate(job)}
+            onRefresh={() => qc.invalidateQueries({ queryKey: ['jobs'] })}
+            onToast={showToast}
             modalOpen={Boolean(rejectTarget)}
           />
         )}

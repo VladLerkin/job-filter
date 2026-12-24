@@ -650,3 +650,37 @@ export interface MacroSettings {
   llm_limit: number
   steps: MacroStepConfig[]
 }
+
+export interface StoredApplyPdfInfo {
+  exists: boolean
+  filename: string | null
+  size_bytes: number
+  updated_at: string | null
+}
+
+export interface AutoApplyStatusResponse {
+  online: boolean
+  can_autostart?: boolean
+  url: string
+  is_filling: boolean
+  current_step: number
+  total_steps: number
+  apply_pdf: StoredApplyPdfInfo
+}
+
+export interface AutoApplyResultResponse {
+  job_id: string
+  status: 'submitted' | 'needs_review' | 'email_draft' | 'closed' | 'location_restricted' | 'cancelled' | 'error'
+  marked_applied: boolean
+  marked_closed?: boolean
+  marked_location_rejected?: boolean
+  closed_reason?: string | null
+  location_reason?: string | null
+  passes: number
+  blocker: string | null
+  missing_required: string[]
+  validation_errors: string[]
+  page_url: string
+  message: string
+  used_pdf: string | null
+}

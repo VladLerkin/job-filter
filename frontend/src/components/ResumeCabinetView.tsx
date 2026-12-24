@@ -214,6 +214,33 @@ export function ResumeCabinetView({ onToast }: ResumeCabinetViewProps) {
     queryFn: () => api.listResumeBackups(),
   })
 
+  const applyPdfQuery = useQuery({
+    queryKey: ['apply-pdf-info'],
+    queryFn: () => api.getApplyPdfInfo(),
+  })
+  const [uploadingApplyPdf, setUploadingApplyPdf] = useState(false)
+
+  const handleQuickApplyPdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadingApplyPdf(true)
+    try {
+      const info = await api.uploadApplyPdf(file)
+      applyPdfQuery.refetch()
+      qc.invalidateQueries({ queryKey: ['auto-apply-status'] })
+      onToast(
+        isRu
+          ? `PDF для Auto-Apply сохранён: ${info.filename}`
+          : `Auto-Apply PDF saved: ${info.filename}`
+      )
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : String(err))
+    } finally {
+      setUploadingApplyPdf(false)
+    }
+  }
+
   // Collapsible sections
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     personal: true,
@@ -659,6 +686,35 @@ export function ResumeCabinetView({ onToast }: ResumeCabinetViewProps) {
               type="file"
               accept=".pdf,application/pdf"
               onChange={handlePdfUpload}
+              className="hidden"
+            />
+          </label>
+
+          <label
+            title={
+              isRu
+                ? 'Этот PDF-файл автоматически прикрепляется при Auto-Apply (обновляется и при обычной загрузке PDF-резюме)'
+                : 'This PDF file is automatically attached on Auto-Apply (also updated when you upload a PDF resume)'
+            }
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-violet-600/20 hover:bg-violet-600/30 text-violet-200 border border-violet-500/40 transition cursor-pointer"
+          >
+            {uploadingApplyPdf ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <FileUp className="w-3.5 h-3.5 text-violet-300" />
+            )}
+            <span className="max-w-[180px] truncate">
+              {applyPdfQuery.data?.exists
+                ? `Auto-Apply: ${applyPdfQuery.data.filename}`
+                : isRu
+                  ? 'PDF для Auto-Apply'
+                  : 'Auto-Apply PDF'}
+            </span>
+            <input
+              type="file"
+              accept=".pdf,application/pdf"
+              onChange={handleQuickApplyPdfUpload}
+              disabled={uploadingApplyPdf}
               className="hidden"
             />
           </label>

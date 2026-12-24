@@ -30,6 +30,10 @@ dist/
 .env
 *.log
 
+# Cached Auto-Apply resume PDF
+apply_resume.pdf
+apply_resume.meta.json
+
 # Frontend (React/Vite)
 frontend/node_modules/
 frontend/dist/

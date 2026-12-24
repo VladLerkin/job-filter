@@ -1,5 +1,25 @@
 # Release Notes
 
+## v2.10.0
+**Release Date:** December 24, 2026
+
+### Features & Architecture
+- **One-Click `job-auto-applier` Integration (`job_filter/services/auto_apply_service.py`, `job_filter/api/routers/jobs.py`, `job_filter/api/schemas.py`, `job_filter/config.py`):**
+  - Added `GET /api/jobs/auto-apply/status`, `POST /api/jobs/auto-apply/start`, `POST /api/jobs/auto-apply/stop`, and `POST /api/jobs/{job_id}/auto-apply` to trigger automated form filling via `job-auto-applier` (`agy` provider by default) using `job-filter` as the single source of truth for CV text, profile, and resume PDF.
+  - Added automatic background startup (`ensure_applier_running`) of sibling `job-auto-applier` when offline, plus an `atexit` shutdown hook (`shutdown_spawned_applier`) so any auto-started applier process terminates cleanly when `job-filter` exits.
+  - Automatically updates vacancy status in `jobs.db` based on applier outcome: marks `submitted` jobs as `applied`, and automatically rejects `closed` / `location_restricted` vacancies with matching preset reasons (`Вакансия уже закрыта / недоступна` / `Не подходит локация / гражданство / только определенные страны`).
+- **Cached Auto-Apply PDF Storage (`job_filter/api/routers/candidate.py`, `job_filter/services/auto_apply_service.py`):**
+  - Added `GET/POST/DELETE /api/candidate/apply-pdf` to store a reusable PDF on disk (`apply_resume.pdf`), automatically synced on Resume Cabinet PDF uploads (`POST /api/candidate/upload-cv-pdf`) and auto-generated once from the structured Resume Cabinet profile if no cached file exists yet.
+
+### UI & Usability
+- **Inbox Auto-Apply Controls & Persistent Status Banner (`frontend/src/components/JobsInbox.tsx`, `frontend/src/App.tsx`, `frontend/src/api/client.ts`, `frontend/src/api/types.ts`):**
+  - Added an **Auto-Apply** button (with online/auto-start indicator and live Stop control), an **Auto-Submit** toggle, and a persistent dismissible status banner at the top of Inbox showing the exact outcome and reason after each run.
+- **Resume Cabinet Auto-Apply PDF Control (`frontend/src/components/ResumeCabinetView.tsx`):**
+  - Added an **Auto-Apply PDF** button in the Resume Cabinet header displaying the active cached PDF filename and allowing quick replacement without re-running AI CV analysis.
+
+### Tests & Maintenance
+- Added unit tests in `tests/test_auto_apply_service.py` covering PDF storage lifecycle and applier auto-start discovery, and added `apply_resume.pdf` / `apply_resume.meta.json` to `.gitignore`.
+
 ## v2.9.1
 **Release Date:** December 24, 2026
 

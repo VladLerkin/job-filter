@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  Bot,
   Building2,
   Calendar,
   Check,
@@ -9,13 +10,16 @@ import {
   ExternalLink,
   FileText,
   Globe,
+  Loader2,
   MapPin,
   RotateCcw,
   Search,
   ShieldBan,
   Sparkles,
+  Square,
   ThumbsDown,
   Wallet,
+  X,
   Zap,
 } from 'lucide-react'
 import { api } from '@/api/client'
@@ -33,6 +37,8 @@ interface JobsInboxProps {
   onRequestReject: (job: JobItem) => void
   onRestore: (job: JobItem) => void
   onBlacklist: (job: JobItem) => void
+  onRefresh?: () => void
+  onToast?: (msg: string) => void
   modalOpen: boolean
 }
 
@@ -75,6 +81,8 @@ export function JobsInbox({
   onRequestReject,
   onRestore,
   onBlacklist,
+  onRefresh,
+  onToast,
   modalOpen,
 }: JobsInboxProps) {
   const { t, lang } = useI18n()
@@ -82,6 +90,67 @@ export function JobsInbox({
   const [siteFilter, setSiteFilter] = useState<string>('all')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detailTab, setDetailTab] = useState<'ai' | 'description'>('ai')
+  const [autoSubmit, setAutoSubmit] = useState(false)
+  const [applyingJobId, setApplyingJobId] = useState<string | null>(null)
+  const [lastApplyBanner, setLastApplyBanner] = useState<{
+    kind: 'success' | 'rejected' | 'warning' | 'error'
+    text: string
+  } | null>(null)
+
+  const applierStatusQuery = useQuery({
+    queryKey: ['auto-apply-status'],
+    queryFn: () => api.getAutoApplyStatus(),
+    refetchInterval: applyingJobId ? 2000 : 15000,
+    staleTime: 1500,
+  })
+
+  const handleAutoApply = async (job: JobItem) => {
+    if (applyingJobId) return
+    setApplyingJobId(job.job_id)
+    try {
+      const res = await api.autoApplyJob(job.job_id, {
+        auto_submit: autoSubmit,
+        max_passes: 2,
+        provider: 'agy',
+      })
+      if (res.marked_applied) {
+        onRefresh?.()
+        const msg = `✅ ${job.company || job.title}: отклик отправлен и отмечен как Applied`
+        setLastApplyBanner({ kind: 'success', text: msg })
+        onToast?.(msg)
+      } else if (res.marked_closed || res.status === 'closed') {
+        onRefresh?.()
+        const msg = `🚫 ${job.company || job.title}: вакансия закрыта/в архиве${res.closed_reason ? ` (${res.closed_reason})` : ''} — вкладка закрыта, переведена в Rejected`
+        setLastApplyBanner({ kind: 'rejected', text: msg })
+        onToast?.(msg)
+      } else if (res.marked_location_rejected || res.status === 'location_restricted') {
+        onRefresh?.()
+        const msg = `🌍 ${job.company || job.title}: ограничение по локации/разрешению${res.location_reason ? ` (${res.location_reason})` : ''} — вкладка закрыта, переведена в Rejected`
+        setLastApplyBanner({ kind: 'rejected', text: msg })
+        onToast?.(msg)
+      } else {
+        const msg = res.message || `⚠️ ${job.company || job.title}: проверь вкладку в Chrome`
+        setLastApplyBanner({ kind: 'warning', text: msg })
+        onToast?.(msg)
+      }
+    } catch (e) {
+      const msg = `❌ Auto-Apply (${job.company || job.title}): ${e instanceof Error ? e.message : String(e)}`
+      setLastApplyBanner({ kind: 'error', text: msg })
+      onToast?.(msg)
+    } finally {
+      setApplyingJobId(null)
+      applierStatusQuery.refetch()
+    }
+  }
+
+  const handleStopAutoApply = async () => {
+    try {
+      await api.stopAutoApply()
+      onToast?.('🛑 Остановка автозаполнения...')
+    } catch (e) {
+      onToast?.(`❌ ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
 
   const tabs: { id: JobTab; label: string; count?: number; dot?: string }[] = [
     { id: 'top', label: t('inbox.tab.top'), count: stats?.top_match, dot: 'bg-emerald-400' },
@@ -209,6 +278,31 @@ export function JobsInbox({
 
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-zinc-950">
+      {lastApplyBanner && (
+        <div
+          className={cn(
+            'shrink-0 px-4 py-2 border-b flex items-center justify-between gap-3 text-xs',
+            lastApplyBanner.kind === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200'
+              : lastApplyBanner.kind === 'rejected'
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-200'
+                : lastApplyBanner.kind === 'error'
+                  ? 'bg-rose-500/15 border-rose-500/40 text-rose-100'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-200'
+          )}
+        >
+          <span className="truncate font-medium">{lastApplyBanner.text}</span>
+          <button
+            type="button"
+            onClick={() => setLastApplyBanner(null)}
+            className="p-0.5 rounded hover:bg-white/10 transition cursor-pointer shrink-0"
+            title="Закрыть"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* Top Toolbar: Tabs + Search + Site Filter */}
       <div className="px-4 py-2.5 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-3 bg-zinc-950/90 shrink-0">
         {/* Segmented tabs */}
@@ -463,6 +557,54 @@ export function JobsInbox({
                     )}
 
                     {tab !== 'applied' && (
+                      applyingJobId === selectedJob.job_id ? (
+                        <button
+                          onClick={handleStopAutoApply}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-200 border border-rose-500/40 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
+                        >
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <span>
+                            {applierStatusQuery.data?.current_step
+                              ? `Step ${applierStatusQuery.data.current_step}/${applierStatusQuery.data.total_steps}`
+                              : 'Auto-Apply...'}
+                          </span>
+                          <Square className="w-3 h-3 fill-current" />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleAutoApply(selectedJob)}
+                          disabled={Boolean(applyingJobId)}
+                          title={
+                            applierStatusQuery.data?.online
+                              ? 'Открыть в Chrome, заполнить форму через job-auto-applier (agy)'
+                              : applierStatusQuery.data?.can_autostart
+                                ? 'job-auto-applier запустится автоматически при нажатии'
+                                : 'job-auto-applier не запущен (localhost:3000)'
+                          }
+                          className={cn(
+                            'px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition border cursor-pointer disabled:opacity-50',
+                            applierStatusQuery.data?.online || applierStatusQuery.data?.can_autostart
+                              ? 'bg-violet-600 hover:bg-violet-500 text-white border-violet-500/60'
+                              : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 border-zinc-700'
+                          )}
+                        >
+                          <Bot className="w-3.5 h-3.5" />
+                          Auto-Apply
+                          <span
+                            className={cn(
+                              'w-1.5 h-1.5 rounded-full',
+                              applierStatusQuery.data?.online
+                                ? 'bg-emerald-300'
+                                : applierStatusQuery.data?.can_autostart
+                                  ? 'bg-amber-300'
+                                  : 'bg-zinc-500'
+                            )}
+                          />
+                        </button>
+                      )
+                    )}
+
+                    {tab !== 'applied' && (
                       <button
                         onClick={() => onMarkApplied(selectedJob)}
                         className="px-3 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
@@ -504,6 +646,19 @@ export function JobsInbox({
                       <ShieldBan className="w-3.5 h-3.5" />
                       {t('inbox.action.blacklist')}
                     </button>
+                  </div>
+
+                  {/* Auto-Apply quick control: Auto-Submit toggle */}
+                  <div className="flex flex-wrap items-center gap-2 text-[11px] text-zinc-400">
+                    <label className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-zinc-900 border border-zinc-800 cursor-pointer select-none hover:border-zinc-700">
+                      <input
+                        type="checkbox"
+                        checked={autoSubmit}
+                        onChange={(e) => setAutoSubmit(e.target.checked)}
+                        className="accent-violet-500 rounded"
+                      />
+                      <span>Auto-Submit</span>
+                    </label>
                   </div>
 
                   {/* Detail sub-tabs */}

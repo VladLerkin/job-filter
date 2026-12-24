@@ -226,3 +226,11 @@ class SearchUiSettingsRequest(BaseModel):
     freehire_facets: dict | None = None
 
 
+class AutoApplyRequest(BaseModel):
+    auto_submit: bool = False
+    max_passes: int = Field(default=2, ge=1, le=3)
+    provider: Literal["agy", "gemini", "local"] = "agy"
+    agy_model: str | None = None
+
+
+

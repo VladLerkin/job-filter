@@ -2,6 +2,8 @@ import type {
   AnalyticsResponse,
   ApproveDiscoveredApplicationsResponse,
   AtsPreflightCheckResponse,
+  AutoApplyResultResponse,
+  AutoApplyStatusResponse,
   BlacklistResponse,
   CandidateProfileResponse,
   CandidateSkill,
@@ -26,6 +28,7 @@ import type {
   SearchUiSettings,
   SkillCategory,
   SkillsMatrixResponse,
+  StoredApplyPdfInfo,
   TrackerPromptResponse,
   TrackerSyncResponse,
   UpdateApplicationStagePayload,
@@ -392,4 +395,45 @@ export const api = {
       `/api/blacklist/company/${encodeURIComponent(companyKey)}`,
       { method: 'DELETE' }
     ),
+
+  getAutoApplyStatus: () =>
+    request<AutoApplyStatusResponse>('/api/jobs/auto-apply/status'),
+
+  stopAutoApply: () =>
+    request<{ success: boolean; message?: string }>('/api/jobs/auto-apply/stop', {
+      method: 'POST',
+    }),
+
+  autoApplyJob: (
+    jobId: string,
+    payload: { auto_submit?: boolean; max_passes?: number; provider?: 'agy' | 'gemini' | 'local' } = {}
+  ) =>
+    request<AutoApplyResultResponse>(`/api/jobs/${encodeURIComponent(jobId)}/auto-apply`, {
+      method: 'POST',
+      body: JSON.stringify({
+        auto_submit: Boolean(payload.auto_submit),
+        max_passes: payload.max_passes ?? 2,
+        provider: payload.provider ?? 'agy',
+      }),
+    }),
+
+  getApplyPdfInfo: () =>
+    request<StoredApplyPdfInfo>('/api/candidate/apply-pdf'),
+
+  uploadApplyPdf: async (file: File): Promise<StoredApplyPdfInfo> => {
+    const form = new FormData()
+    form.append('file', file)
+    const res = await fetch('/api/candidate/apply-pdf', {
+      method: 'POST',
+      body: form,
+    })
+    if (!res.ok) {
+      const text = await res.text().catch(() => res.statusText)
+      throw new Error(text || `HTTP ${res.status}`)
+    }
+    return res.json() as Promise<StoredApplyPdfInfo>
+  },
+
+  deleteApplyPdf: () =>
+    request<StoredApplyPdfInfo>('/api/candidate/apply-pdf', { method: 'DELETE' }),
 }
