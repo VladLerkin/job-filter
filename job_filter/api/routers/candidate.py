@@ -120,12 +120,12 @@ def export_resume_profile_pdf(
     pdf_bytes = ats_pdf_service.generate_ats_pdf(profile, options=opts, skills_matrix=matrix)
 
     raw_name = profile.personal.full_name.strip() or "Resume"
-    safe_name = re.sub(r"[^A-Za-z0-9_\-]+", "_", raw_name).strip("_") or "Resume"
+    safe_name = re.sub(r"[^A-Za-z0-9]+", "_", raw_name).strip("_") or "Resume"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
         headers={
-            "Content-Disposition": f'attachment; filename="{safe_name}_ATS_Resume.pdf"',
+            "Content-Disposition": f'attachment; filename="{safe_name}_CV.pdf"',
         },
     )
 

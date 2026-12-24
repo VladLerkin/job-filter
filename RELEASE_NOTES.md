@@ -1,5 +1,13 @@
 # Release Notes
 
+## v2.9.1
+**Release Date:** December 24, 2026
+
+### UI & Usability
+- **Clean CV Export Filename (`job_filter/api/routers/candidate.py`, `frontend/src/api/client.ts`, `tests/test_resume_profile.py`):**
+  - Changed the exported Resume Cabinet PDF filename from `{Name}_ATS_Resume.pdf` to `{Name}_CV.pdf` (and the frontend fallback filename from `ATS_Resume.pdf` to `CV.pdf`), normalizing non-alphanumeric characters to underscores.
+  - Added an API test verifying the `Content-Disposition` filename header on PDF export.
+
 ## v2.9.0
 **Release Date:** December 23, 2026
 

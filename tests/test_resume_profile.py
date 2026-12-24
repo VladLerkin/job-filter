@@ -201,6 +201,7 @@ def test_resume_profile_api_endpoints():
     pdf_resp = client.post("/api/candidate/resume-profile/export-pdf", json={})
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
+    assert pdf_resp.headers["content-disposition"] == 'attachment; filename="Vladislav_Iarygin_CV.pdf"'
     assert pdf_resp.content.startswith(b"%PDF")
 
     # Preview raw ATS text

@@ -255,7 +255,7 @@ export const api = {
     }
     const cd = res.headers.get('Content-Disposition') || ''
     const m = cd.match(/filename="?([^"]+)"?/)
-    const filename = m ? m[1] : 'ATS_Resume.pdf'
+    const filename = m ? m[1] : 'CV.pdf'
     const blob = await res.blob()
     return { blob, filename }
   },
