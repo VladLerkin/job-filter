@@ -1,5 +1,15 @@
 # Release Notes
 
+## v2.10.1
+**Release Date:** December 25, 2026
+
+### Features & Architecture
+- **Shared Browser Window Startup (`start_app.command`):** Updated `start_app.command` to open Job Filter (`http://localhost:8000`) directly inside the dedicated Chrome profile used by `job-auto-applier` (`~/.ai-job-profile`, CDP port `9222`), reusing an already-running instance via `/json/new` so Job Filter and auto-apply tabs stay side by side in the same browser window.
+- **Backend Modularization (`job_filter/api/routers/`, `job_filter/services/`, `job_filter/repositories/`, `job_filter/tracker/`):** Split monolithic API routers, services, and tracker modules into focused domain modules (`auto_apply.py`, `resume.py`, `tracker.py`, `analytics_service.py`, `macro_pipeline_service.py`, `pipeline_settings_service.py`, `tracker_service.py`, `metadata_repo.py`, `job_filter/tracker/*`), and reorganized API tests under `tests/api/`.
+
+### UI & Usability
+- **Frontend Feature-Sliced Architecture (`frontend/src/features/`, `frontend/src/layout/`, `frontend/src/shared/`, `frontend/src/api/`):** Reorganized React components by domain (`inbox`, `pipeline`, `resume`, `applications`, `analytics`, `skills`, `blacklist`, `profile`), split `ResumeCabinetView` and `SearchPipelineView` into focused sub-components, and modularized the API client (`http.ts`, `jobs.ts`, `candidate.ts`, `pipeline.ts`, `skills.ts`, `blacklist.ts`).
+
 ## v2.10.0
 **Release Date:** December 24, 2026
 

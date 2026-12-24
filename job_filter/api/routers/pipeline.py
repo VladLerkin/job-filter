@@ -8,7 +8,7 @@ from job_filter.api.schemas import (
 )
 from job_filter.db.connection import connect
 from job_filter.llm.agy_client import check_agy_status
-from job_filter.services.pipeline import (
+from job_filter.services.pipeline_settings_service import (
     get_macro_settings,
     get_provider_check_status,
     get_search_ui_settings,

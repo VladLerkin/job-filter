@@ -6,10 +6,10 @@ from typing import Any
 
 from job_filter.db.connection import connect
 from job_filter.services.log_i18n import LocalizedLog
+from job_filter.services.macro_pipeline_service import run_macro_pipeline
 from job_filter.services.pipeline import (
     enrich_and_score_pending_jobs,
     fetch_and_filter_jobs,
-    run_macro_pipeline,
 )
 
 logger = logging.getLogger(__name__)

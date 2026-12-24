@@ -72,23 +72,10 @@ def list_dedup_records(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     return [dict(r) for r in rows]
 
 
-def get_app_metadata_json(conn: sqlite3.Connection, key: str) -> dict | None:
-    row = conn.execute("SELECT value FROM app_metadata WHERE key = ?", (key,)).fetchone()
-    if not row or not row[0]:
-        return None
-    try:
-        data = json.loads(row[0])
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
-
-
-def set_app_metadata_json(conn: sqlite3.Connection, key: str, data: dict) -> None:
-    conn.execute(
-        "INSERT OR REPLACE INTO app_metadata (key, value) VALUES (?, ?)",
-        (key, json.dumps(data, ensure_ascii=False)),
-    )
-    conn.commit()
+from job_filter.repositories.metadata_repo import (  # noqa: F401
+    get_app_metadata_json,
+    set_app_metadata_json,
+)
 
 
 def get_last_processed_at_by_site(conn: sqlite3.Connection) -> dict[str, str]:

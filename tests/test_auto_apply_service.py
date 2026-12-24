@@ -58,3 +58,28 @@ def test_resolve_applier_dir_and_autostart(tmp_path, monkeypatch):
         mock_popen.assert_called_once()
         cmd = mock_popen.call_args[0][0]
         assert cmd[1] == "src/server.js"
+
+
+def test_shutdown_spawned_applier_kills_process_group(monkeypatch):
+    import signal
+    from unittest.mock import MagicMock
+
+    fake_proc = MagicMock()
+    fake_proc.pid = 42424
+    fake_proc.poll.return_value = None
+    monkeypatch.setattr(auto_apply_service, "_spawned_applier_proc", fake_proc)
+
+    sent_signals = []
+
+    def fake_killpg(pgid, sig):
+        sent_signals.append((pgid, sig))
+
+    if hasattr(auto_apply_service.os, "killpg"):
+        monkeypatch.setattr(auto_apply_service.os, "killpg", fake_killpg)
+
+    auto_apply_service.shutdown_spawned_applier()
+
+    assert auto_apply_service._spawned_applier_proc is None
+    if hasattr(auto_apply_service.os, "killpg"):
+        assert sent_signals == [(42424, signal.SIGTERM)]
+    fake_proc.wait.assert_called_once()

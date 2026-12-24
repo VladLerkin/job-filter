@@ -126,7 +126,7 @@ def test_gmail_status_and_sync_endpoints(tmp_path, monkeypatch):
         assert data["email_masked"] == "vl***@gmail.com"
 
     with patch(
-        "job_filter.services.jobs_service.sync_applied_tracker_from_gmail",
+        "job_filter.services.tracker_service.sync_applied_tracker_from_gmail",
         side_effect=GmailImapError("Gmail IMAP не настроен"),
     ):
         r = client.post("/api/jobs/applied-tracker/sync-gmail", json={"days": 14})

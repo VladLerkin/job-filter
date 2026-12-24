@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import quote
 
 from job_filter import config
-from job_filter.llm.application_tracker import _company_tokens
+from job_filter.tracker.matching import _company_tokens
 from job_filter.utils.dedup import is_generic_company, normalize_company
 
 logger = logging.getLogger(__name__)

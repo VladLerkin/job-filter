@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import shutil
+import signal
 import sqlite3
 import subprocess
 import threading
@@ -27,7 +28,7 @@ _spawned_applier_proc: subprocess.Popen | None = None
 
 
 def shutdown_spawned_applier() -> None:
-    """Останавливает процесс job-auto-applier, если он был запущен этим экземпляром job-filter."""
+    """Останавливает процесс job-auto-applier и его дочерние процессы (Chrome), если он был запущен этим job-filter."""
     global _spawned_applier_proc
     proc = _spawned_applier_proc
     _spawned_applier_proc = None
@@ -35,11 +36,28 @@ def shutdown_spawned_applier() -> None:
         return
     try:
         logger.info("Остановка фонового job-auto-applier (PID %s)...", proc.pid)
-        proc.terminate()
+        if os.name != "nt":
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                return
+            except Exception:
+                proc.terminate()
+        else:
+            proc.terminate()
+
         try:
             proc.wait(timeout=3.0)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            if os.name != "nt":
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                except Exception:
+                    proc.kill()
+            else:
+                proc.kill()
     except Exception as e:
         logger.warning("Не удалось остановить job-auto-applier: %s", e)
 
@@ -353,6 +371,21 @@ def trigger_auto_apply(
         payload=payload,
         timeout=float(config.AUTO_APPLIER_TIMEOUT_SEC),
     )
+
+    if code >= 400 or not data.get("success", False):
+        err_msg = data.get("error") or data.get("message") or f"Auto-applier HTTP {code}"
+        if "9222" in str(err_msg) and _spawned_applier_proc is not None:
+            logger.warning(
+                "Chrome на порту 9222 недоступен — перезапускаем job-auto-applier и повторяем отклик..."
+            )
+            shutdown_spawned_applier()
+            ensure_applier_running()
+            code, data = _http_json(
+                "POST",
+                f"{config.AUTO_APPLIER_URL}/apply",
+                payload=payload,
+                timeout=float(config.AUTO_APPLIER_TIMEOUT_SEC),
+            )
 
     if code >= 400 or not data.get("success", False):
         err_msg = data.get("error") or data.get("message") or f"Auto-applier HTTP {code}"
