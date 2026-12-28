@@ -1,5 +1,11 @@
 # Release Notes
 
+## v2.10.2
+**Release Date:** December 28, 2026
+
+### UI & Usability
+- **Sidebar Support Button Styling (`frontend/src/layout/Sidebar.tsx`):** Restyled the **Support the Project** button in the sidebar footer to match the neutral styling of standard sidebar action buttons (`bg-zinc-900`, `border-zinc-800`, `text-zinc-400`), with a filled red heart icon (`text-red-500 fill-red-500`).
+
 ## v2.10.1
 **Release Date:** December 25, 2026
 

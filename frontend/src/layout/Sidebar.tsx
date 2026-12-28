@@ -327,9 +327,9 @@ export function Sidebar({
           href="https://www.donationalerts.com/r/vladlerkin"
           target="_blank"
           rel="noopener noreferrer"
-          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-amber-500/10 text-amber-300 border border-amber-500/25 hover:bg-amber-500/20 hover:border-amber-400/40 transition"
+          className="w-full flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200 transition cursor-pointer"
         >
-          <Heart className="w-3.5 h-3.5 text-amber-400" />
+          <Heart className="w-3.5 h-3.5 text-red-500 fill-red-500" />
           {t('sidebar.supportProject')}
         </a>
       </div>
