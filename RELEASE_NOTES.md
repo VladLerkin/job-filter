@@ -1,5 +1,12 @@
 # Release Notes
 
+## v2.10.3
+**Release Date:** January 1, 2027
+
+### Bug Fixes & Maintenance
+- **Backend Dependency Updates (`requirements.txt`):** Upgraded `python-jobspy` (`1.5.0` → `1.5.1`), `fastapi` (`0.168.4` → `0.170.9`), and `fpdf2` (`2.9.0` → `2.9.1`).
+- **Frontend Dependency Updates (`frontend/package-lock.json`):** Updated semver-compatible npm packages including `@tanstack/react-query` (`5.108.9` → `5.109.0`), `lucide-react` (`1.95.0` → `1.98.0`), and `vite` (`8.4.5` → `8.4.6`). Verified production Vite build and all 144 pytest tests pass.
+
 ## v2.10.2
 **Release Date:** December 28, 2026
 
